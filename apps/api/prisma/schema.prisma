@@ -1,0 +1,108 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String               @id @default(uuid())
+  name                String
+  email               String               @unique
+  password            String
+  role                String               @default("CUSTOMER")
+  assessments         Assessment[]
+  carePlans           CarePlan[]
+  routineCompletions  RoutineCompletion[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+model Brand {
+  id          String       @id @default(uuid())
+  name        String
+  slug        String       @unique
+  description String?
+  isActive    Boolean      @default(true)
+  assessments Assessment[]
+  carePlans   CarePlan[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Assessment {
+  id          String   @id @default(uuid())
+  userId      String
+  brandId     String
+  answers     Json
+  status      String   @default("SUBMITTED")
+  submittedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id])
+  brand Brand @relation(fields: [brandId], references: [id])
+
+  @@index([userId])
+  @@index([brandId])
+}
+
+model CarePlan {
+  id           String    @id @default(uuid())
+  userId       String
+  brandId      String
+  title        String
+  description  String?
+  durationDays Int       @default(30)
+  status       String    @default("ACTIVE")
+  startDate    DateTime  @default(now())
+  endDate      DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id])
+  brand        Brand        @relation(fields: [brandId], references: [id])
+  routineTasks RoutineTask[]
+
+  @@index([userId])
+  @@index([brandId])
+}
+
+model RoutineTask {
+  id          String   @id @default(uuid())
+  carePlanId  String
+  title       String
+  description String?
+  dayNumber   Int
+  timeOfDay   String   @default("MORNING")
+  isActive    Boolean  @default(true)
+
+  carePlan    CarePlan           @relation(fields: [carePlanId], references: [id])
+  completions RoutineCompletion[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([carePlanId])
+  @@index([dayNumber])
+}
+
+model RoutineCompletion {
+  id            String   @id @default(uuid())
+  routineTaskId String
+  userId        String
+  completedDate DateTime @default(now())
+  isCompleted   Boolean  @default(true)
+
+  routineTask RoutineTask @relation(fields: [routineTaskId], references: [id])
+  user        User        @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([routineTaskId, userId, completedDate])
+  @@index([userId])
+}
