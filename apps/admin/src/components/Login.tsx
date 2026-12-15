@@ -6,6 +6,18 @@ interface LoginProps {
   onLogin: () => void;
 }
 
+function getTokenRole(token: string): string | null {
+  try {
+    const [, payload] = token.split('.');
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = JSON.parse(atob(base64)) as { role?: string };
+    return decoded.role ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function Login({ onLogin }: LoginProps) {
   const [email, setEmail] = useState('admin@healthjourney.com');
   const [password, setPassword] = useState('');
@@ -23,10 +35,13 @@ function Login({ onLogin }: LoginProps) {
         password,
       });
 
-      localStorage.setItem(
-        'adminToken',
-        response.data.accessToken,
-      );
+      const token = response.data.accessToken as string;
+      if (getTokenRole(token) !== 'ADMIN') {
+        setError('Administrator access is required.');
+        return;
+      }
+
+      localStorage.setItem('adminToken', token);
 
       onLogin();
     } catch {

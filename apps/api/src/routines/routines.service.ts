@@ -3,28 +3,44 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateRoutineDto } from './dto/create-routine.dto';
+import {
+  dateKeyToUtcDate,
+  getCarePlanDay,
+  getIndiaDateKey,
+} from '../common/utils/date.util';
 
 @Injectable()
 export class RoutinesService {
   constructor(private prisma: PrismaService) {}
 
-  // Admin creates a routine task
-  async create(data: {
-    carePlanId: string;
-    title: string;
-    description?: string;
-    dayNumber: number;
-    timeOfDay?: string;
-  }) {
+  // Admin creates a routine task.
+  async create(data: CreateRoutineDto) {
     const carePlan = await this.prisma.carePlan.findUnique({
       where: { id: data.carePlanId },
     });
 
     if (!carePlan) {
       throw new NotFoundException('Care plan not found');
+    }
+
+    if (carePlan.status !== 'ACTIVE') {
+      throw new BadRequestException(
+        'Routine tasks can only be added to active care plans',
+      );
+    }
+
+    if (
+      data.dayNumber < 1 ||
+      data.dayNumber > carePlan.durationDays
+    ) {
+      throw new BadRequestException(
+        `Day number must be between 1 and ${carePlan.durationDays}`,
+      );
     }
 
     return this.prisma.routineTask.create({
@@ -38,19 +54,19 @@ export class RoutinesService {
     });
   }
 
-  // Customer retrieves their routine tasks
+  // Customers retrieve only tasks scheduled for today.
   async findAll(userId: string) {
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-
+    const todayKey = getIndiaDateKey();
+    const today = dateKeyToUtcDate(todayKey);
     const tomorrow = new Date(today);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
 
-    return this.prisma.routineTask.findMany({
+    const tasks = await this.prisma.routineTask.findMany({
       where: {
         isActive: true,
         carePlan: {
           userId,
+          status: 'ACTIVE',
         },
       },
       orderBy: [
@@ -61,6 +77,9 @@ export class RoutinesService {
         carePlan: {
           select: {
             title: true,
+            durationDays: true,
+            startDate: true,
+            endDate: true,
             brand: {
               select: {
                 name: true,
@@ -83,14 +102,32 @@ export class RoutinesService {
         },
       },
     });
+
+    return tasks.filter((task) => {
+      const currentDay = getCarePlanDay(
+        task.carePlan.startDate,
+        todayKey,
+      );
+
+      const planHasStarted = currentDay >= 1;
+      const planIsNotExpired =
+        currentDay <= task.carePlan.durationDays;
+
+      const beforeEndDate =
+        !task.carePlan.endDate ||
+        todayKey <= getIndiaDateKey(task.carePlan.endDate);
+
+      return (
+        planHasStarted &&
+        planIsNotExpired &&
+        beforeEndDate &&
+        task.dayNumber === currentDay
+      );
+    });
   }
 
-  // Customer marks a task as completed
-  async complete(
-    id: string,
-    userId: string,
-    completedDate: Date = new Date(),
-  ) {
+  // Customers mark a task as completed.
+  async complete(id: string, userId: string) {
     const task = await this.prisma.routineTask.findUnique({
       where: { id },
       include: {
@@ -98,8 +135,8 @@ export class RoutinesService {
       },
     });
 
-    if (!task) {
-      throw new NotFoundException('Routine task not found');
+    if (!task || !task.isActive) {
+      throw new NotFoundException('Active routine task not found');
     }
 
     if (task.carePlan.userId !== userId) {
@@ -108,15 +145,46 @@ export class RoutinesService {
       );
     }
 
-    const date = new Date(completedDate);
-    date.setUTCHours(0, 0, 0, 0);
+    if (task.carePlan.status !== 'ACTIVE') {
+      throw new BadRequestException('This care plan is not active');
+    }
+
+    const todayKey = getIndiaDateKey();
+    const currentDay = getCarePlanDay(
+      task.carePlan.startDate,
+      todayKey,
+    );
+
+    if (
+      currentDay < 1 ||
+      currentDay > task.carePlan.durationDays
+    ) {
+      throw new BadRequestException(
+        'This care plan is not currently active by date',
+      );
+    }
+
+    if (
+      task.carePlan.endDate &&
+      todayKey > getIndiaDateKey(task.carePlan.endDate)
+    ) {
+      throw new BadRequestException('This care plan has expired');
+    }
+
+    if (task.dayNumber !== currentDay) {
+      throw new BadRequestException(
+        `This task is scheduled for Day ${task.dayNumber}, but today is Day ${currentDay}`,
+      );
+    }
+
+    const completedDate = dateKeyToUtcDate(todayKey);
 
     return this.prisma.routineCompletion.upsert({
       where: {
         routineTaskId_userId_completedDate: {
           routineTaskId: id,
           userId,
-          completedDate: date,
+          completedDate,
         },
       },
       update: {
@@ -125,7 +193,7 @@ export class RoutinesService {
       create: {
         routineTaskId: id,
         userId,
-        completedDate: date,
+        completedDate,
         isCompleted: true,
       },
     });

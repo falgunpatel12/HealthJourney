@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: healthjourney_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/healthjourney_test?schema=public
+      JWT_SECRET: ci-test-jwt-secret-key
+      PORT: 3000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client and run migrations
+        run: |
+          pnpm --filter api exec prisma generate
+          pnpm --filter api exec prisma migrate deploy
+
+      - name: Verify database seed script
+        run: pnpm --filter api db:seed
+
+      - name: Lint and build API
+        run: |
+          pnpm --filter api lint
+          pnpm --filter api build
+
+      - name: Run API unit tests
+        run: pnpm --filter api test
+
+      - name: Run API e2e tests
+        run: pnpm --filter api test:e2e
+
+      - name: Lint and build Admin dashboard
+        run: |
+          pnpm --filter admin lint
+          pnpm --filter admin build

@@ -6,25 +6,26 @@ import {
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateCarePlanDto } from './dto/create-care-plan.dto';
 
 @Injectable()
 export class CarePlansService {
   constructor(private prisma: PrismaService) {}
 
   // Create a care plan for a customer
-  async create(data: {
-    userId: string;
-    brandId: string;
-    title: string;
-    description?: string;
-    durationDays?: number;
-  }) {
+  async create(data: CreateCarePlanDto) {
     const user = await this.prisma.user.findUnique({
       where: { id: data.userId },
     });
 
     if (!user) {
       throw new NotFoundException('Customer not found');
+    }
+
+    if (user.role !== 'CUSTOMER') {
+      throw new ForbiddenException(
+        'Care plans can only be assigned to customers',
+      );
     }
 
     const brand = await this.prisma.brand.findFirst({
@@ -39,10 +40,11 @@ export class CarePlansService {
     }
 
     const duration = data.durationDays ?? 30;
+
     const startDate = new Date();
     const endDate = new Date(startDate);
 
-    endDate.setDate(endDate.getDate() + duration);
+    endDate.setUTCDate(endDate.getUTCDate() + duration);
 
     return this.prisma.carePlan.create({
       data: {

@@ -1,88 +1,96 @@
-# HealthJourney — Personalized Healthcare Management Platform
+﻿# HealthJourney - Personalized Care Management Platform
 
-HealthJourney is a full-stack healthcare management platform designed to demonstrate personalized customer journeys, assessments, care plans, daily routine tracking, and administrative analytics.
+HealthJourney is an independent full-stack portfolio project that demonstrates how a personalized care-management platform can manage customer assessments, care plans, daily routines, and adherence analytics.
 
-The platform uses a modular backend architecture with a customer-facing mobile application and an administrative dashboard.
+The platform includes a NestJS REST API, a React-based administrative dashboard, and a PostgreSQL database. It demonstrates authentication, role-based authorization, resource ownership, and customer routine tracking.
 
-> **Project status:** Core backend APIs and admin dashboard implemented. Mobile application development and deployment are planned next.
+> **Project status:** Core backend APIs, customer workflows, and the administrative dashboard are implemented. The React Native mobile workspace is currently a starter implementation.
 
 ## Features
 
-### Customer Management
-- Customer registration and authentication.
-- Secure password hashing.
-- Role-based access control.
-- Customer profile management.
+### Authentication and Authorization
+- Customer registration and login.
+- Password hashing using Node.js `scrypt`.
+- JWT-based authentication.
+- Role-based access control for administrative operations.
+- Protected API endpoints.
 
-### Assessments
-- Submit personalized assessments.
+### Customer Assessments
+- Submit customer assessments.
 - Associate assessments with healthcare brands.
-- Track assessment status and submission history.
 - Store structured assessment responses.
+- Retrieve assessment history.
 
 ### Care Plan Management
-- Create personalized care plans.
-- Assign plans to customers and brands.
-- Manage plan duration and status.
-- Create routine tasks associated with care plans.
+- Create care plans for customers.
+- Associate plans with brands.
+- Configure plan duration and status.
+- Create routine tasks linked to care plans.
 
 ### Daily Routine Tracking
-- Retrieve customer-specific routine tasks.
-- Track morning and other routine activities.
-- Record daily task completions.
+- Retrieve customer-specific daily routines.
+- Organize activities by time of day.
+- Record routine completions.
 - Prevent duplicate completion records for the same task and date.
+- Track customer adherence.
 
-### Admin Dashboard
-- Admin authentication.
-- Dashboard analytics and platform statistics.
-- Customer listing and search.
-- Individual customer details.
-- Assessment and care plan history.
-- Routine completion information.
+### Administrative Dashboard
+- View platform statistics.
+- Search and view customers.
+- Inspect customer profiles and assessment history.
+- Assign care plans and add daily routine tasks to active plans.
+- Create and list healthcare brands.
+- Monitor routine completion information.
+
+### Analytics
+- Customer adherence metrics.
+- Weekly adherence summaries.
+- Administrative dashboard statistics.
 
 ## Technology Stack
 
 | Layer | Technology |
 |---|---|
 | Backend | NestJS, Node.js, TypeScript |
-| Admin Dashboard | React, Vite, TypeScript |
-| Mobile Application | React Native, Expo |
+| Frontend | React, Vite, TypeScript |
 | Database | PostgreSQL |
 | ORM | Prisma |
 | Authentication | JWT, Passport |
-| Password Security | Node.js crypto (scrypt) |
-| HTTP Client | Axios |
+| Password Security | Node.js crypto (`scrypt`) |
+| Validation | class-validator, class-transformer |
+| API Docs | Swagger / OpenAPI (`@nestjs/swagger`) |
+| Testing | Jest, Supertest |
+| CI | GitHub Actions |
+| Mobile Workspace | React Native, Expo |
 | Package Manager | pnpm |
 
 ## Architecture
 
-HealthJourney follows a modular monolithic architecture.
+HealthJourney uses a modular monolithic backend architecture.
 
 ```text
-HealthJourney
-│
+HealthJourney/
+├── .github/workflows/ci.yml
 ├── apps/
-│   ├── api/                 # NestJS backend
+│   ├── api/
+│   │   ├── prisma/
+│   │   │   ├── schema.prisma
+│   │   │   └── seed.ts
+│   │   ├── src/
+│   │   │   ├── auth/
+│   │   │   ├── users/
+│   │   │   ├── brands/
+│   │   │   ├── assessments/
+│   │   │   ├── care-plans/
+│   │   │   ├── routines/
+│   │   │   ├── analytics/
+│   │   │   └── common/
+│   │   └── test/
+│   ├── admin/
 │   │   └── src/
-│   │       ├── auth/
-│   │       ├── users/
-│   │       ├── brands/
-│   │       ├── assessments/
-│   │       ├── care-plans/
-│   │       ├── routines/
-│   │       ├── analytics/
-│   │       └── prisma/
-│   │
-│   ├── admin/               # React admin dashboard
-│   │   └── src/
-│   │       ├── components/
-│   │       └── services/
-│   │
-│   └── mobile/              # Expo customer application
-│
-├── packages/                # Shared packages
-├── docs/                    # Project documentation
+│   └── mobile/
 ├── package.json
+├── pnpm-lock.yaml
 └── pnpm-workspace.yaml
 ```
 
@@ -95,23 +103,23 @@ Core entities:
 - **User:** Customer and administrator accounts.
 - **Brand:** Healthcare brands supported by the platform.
 - **Assessment:** Customer assessment submissions.
-- **CarePlan:** Personalized care plans assigned to customers.
-- **RoutineTask:** Tasks associated with care plans.
-- **RoutineCompletion:** Daily completion records for routine tasks.
+- **CarePlan:** Care plans assigned to customers.
+- **RoutineTask:** Activities associated with care plans.
+- **RoutineCompletion:** Records of completed routine activities.
 
-Relationships connect customers, brands, assessments, care plans, routine tasks, and completion records.
+The database uses relational associations and constraints to maintain data consistency and prevent duplicate daily completion records.
 
-## API Modules
+## Backend API Modules
 
 | Module | Responsibility |
 |---|---|
-| Auth | Registration, login and JWT authentication |
+| Auth | Registration, login, and JWT authentication |
 | Users | Customer management and profiles |
-| Brands | Healthcare brand management |
+| Brands | Brand management |
 | Assessments | Assessment submission and retrieval |
 | Care Plans | Care plan creation and retrieval |
-| Routines | Routine task management and completion |
-| Analytics | Customer adherence and admin dashboard metrics |
+| Routines | Routine management and completion |
+| Analytics | Customer adherence and admin metrics |
 
 ### Important API Routes
 
@@ -122,21 +130,19 @@ Relationships connect customers, brands, assessments, care plans, routine tasks,
 | GET | `/users` | Retrieve customers (admin only) |
 | GET | `/users/:id` | Retrieve customer details (admin only) |
 | POST | `/assessments` | Submit an assessment |
-| GET | `/assessments` | Retrieve customer assessments |
+| GET | `/assessments` | Retrieve assessments |
 | POST | `/care-plans` | Create a care plan (admin only) |
-| GET | `/care-plans` | Retrieve customer care plans |
+| GET | `/care-plans` | Retrieve care plans |
 | POST | `/routines` | Create routine tasks (admin only) |
 | GET | `/routines` | Retrieve customer routines |
 | PATCH | `/routines/:id/complete` | Record routine completion |
 | GET | `/analytics/admin-dashboard` | Retrieve admin dashboard statistics |
 
-All protected routes require JWT authentication. Administrative operations enforce role-based access.
+Protected routes require JWT authentication. Administrative operations enforce role-based authorization, and customer-specific resources use ownership checks.
 
 ## Getting Started
 
 ### Prerequisites
-
-Install the following:
 
 - Node.js
 - pnpm
@@ -146,11 +152,9 @@ Install the following:
 ### 1. Clone the repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd healthjourney
+git clone https://github.com/falgunpatel12/HealthJourney.git
+cd HealthJourney
 ```
-
-Replace `YOUR_GITHUB_REPOSITORY_URL` with your actual repository URL.
 
 ### 2. Install dependencies
 
@@ -160,101 +164,103 @@ pnpm install
 
 ### 3. Configure environment variables
 
-Create an `.env` file in `apps/api`.
+Copy the example environment file:
 
-Example:
+```bash
+# Windows PowerShell
+Copy-Item apps/api/.env.example apps/api/.env
+```
+
+Update `apps/api/.env` with your local PostgreSQL connection string and a secure JWT secret.
+
+Required variables:
 
 ```env
 DATABASE_URL="postgresql://USERNAME:PASSWORD@localhost:5432/healthjourney?schema=public"
-JWT_SECRET="REPLACE_WITH_A_SECURE_RANDOM_SECRET"
+JWT_SECRET="YOUR_SECURE_RANDOM_SECRET"
+PORT=3000
+CORS_ORIGIN="http://localhost:5173"
 ```
 
-Use your own local PostgreSQL credentials and a secure JWT secret. Never commit `.env` files or real credentials.
+Never commit your actual `.env` file or share real credentials.
 
-### 4. Set up the database
+### 4. Set up and seed the database
 
-From the `apps/api` directory:
-
-```bash
-pnpm exec prisma migrate deploy
-pnpm exec prisma generate
-```
-
-For local development when creating new migrations:
-
-```bash
-pnpm exec prisma migrate dev
-```
-
-### 5. Start the backend
+Make sure PostgreSQL is running and the database exists.
 
 From the repository root:
 
 ```bash
-pnpm --filter api start:dev
+pnpm --filter api exec prisma migrate deploy
+pnpm --filter api exec prisma generate
+pnpm db:seed
 ```
 
-Backend:
+The idempotent seed script creates a demo admin (`admin@healthjourney.com` / `Admin@12345`), a demo customer (`customer@healthjourney.com` / `Customer@12345`), a sample brand, assessment, care plan, and Day 1 routine tasks (override credentials via `SEED_ADMIN_PASSWORD` / `SEED_CUSTOMER_PASSWORD`).
 
-`http://localhost:3000`
+### 5. Start the backend
+
+Open a terminal:
+
+```bash
+pnpm dev:api
+```
+
+API URL: `http://localhost:3000`
+Swagger UI: `http://localhost:3000/docs`
 
 ### 6. Start the admin dashboard
 
 Open another terminal:
 
 ```bash
-pnpm --filter admin dev
+pnpm dev:admin
 ```
 
-Admin dashboard:
+Admin dashboard: `http://localhost:5173`
 
-`http://localhost:5173`
-
-### 7. Start the mobile application
-
-Open another terminal:
+### 7. Lint, build, and test
 
 ```bash
-pnpm --filter mobile start
+pnpm lint
+pnpm build
+pnpm test
+pnpm test:e2e
 ```
-
-Follow the Expo instructions to run the mobile application on a supported device or emulator.
 
 ## Security
 
-- Passwords are stored as salted scrypt hashes.
-- JWT-based authentication protects private endpoints.
+- Passwords are stored as salted `scrypt` hashes.
+- JWT authentication protects private endpoints.
 - Role-based authorization restricts administrative operations.
-- Customer-specific resources enforce ownership checks.
-- Sensitive credentials are stored in environment variables.
+- Ownership checks protect customer-specific resources.
+- DTO validation is applied to incoming requests.
+- Environment variables are used for sensitive configuration.
 
-## Current Development Status
+## Development Status
 
 | Component | Status |
 |---|---|
-| NestJS backend setup | Implemented |
+| NestJS backend | Implemented |
 | PostgreSQL and Prisma integration | Implemented |
 | Authentication and authorization | Implemented |
-| Brand management APIs | Implemented |
-| Assessment APIs | Implemented |
+| Brand and assessment APIs | Implemented |
 | Care plan APIs | Implemented |
 | Routine tracking APIs | Implemented |
-| Analytics APIs | Implemented |
-| Admin dashboard | Implemented |
+| Customer adherence analytics | Implemented |
+| Admin dashboard | Implemented (stats, search, brand & care plan management) |
 | Customer management interface | Implemented |
-| Mobile application | Planned / in development |
-| Automated test suite | Further testing planned |
+| Swagger API documentation | Implemented (`/docs`) |
+| Automated unit & e2e tests | Implemented (unit + Postgres e2e suite) |
+| GitHub Actions CI | Implemented |
+| React Native mobile workspace | Starter implementation |
 | Cloud deployment | Planned |
 
 ## Future Improvements
 
-- Complete the customer-facing mobile application.
-- Add automated unit and integration tests.
-- Improve analytics with weekly adherence visualizations.
-- Add brand management and brand switching in the admin dashboard.
-- Introduce centralized logging and monitoring.
+- Build out the customer-facing mobile application.
+- Add rate limiting (`@nestjs/throttler`) and centralized logging/monitoring.
 - Deploy the backend, database, and frontend applications.
-- Add API documentation using Swagger.
 
 ## Disclaimer
 

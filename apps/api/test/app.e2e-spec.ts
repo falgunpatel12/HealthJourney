@@ -1,29 +1,218 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
+import { PrismaService } from './../src/prisma/prisma.service';
 
-describe('AppController (e2e)', () => {
+describe('HealthJourney API (e2e)', () => {
   let app: INestApplication<App>;
+  let prisma: PrismaService;
 
-  beforeEach(async () => {
+  const suffix = `${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
+  const adminEmail = `e2e-admin-${suffix}@healthjourney.test`;
+  const customerEmail = `e2e-customer-${suffix}@healthjourney.test`;
+  const password = 'TestPassword@123';
+  const brandSlug = `e2e-brand-${suffix}`;
+
+  let adminId = '';
+  let customerId = '';
+  let brandId = '';
+  let carePlanId = '';
+  let routineTaskId = '';
+  let assessmentId = '';
+
+  beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+
     await app.init();
+    prisma = app.get(PrismaService);
   });
 
-  it('/ (GET)', () => {
+  afterAll(async () => {
+    if (prisma) {
+      if (routineTaskId) {
+        await prisma.routineCompletion.deleteMany({
+          where: { routineTaskId },
+        });
+        await prisma.routineTask.deleteMany({
+          where: { id: routineTaskId },
+        });
+      }
+      if (carePlanId) {
+        await prisma.carePlan.deleteMany({ where: { id: carePlanId } });
+      }
+      if (assessmentId) {
+        await prisma.assessment.deleteMany({ where: { id: assessmentId } });
+      }
+      if (brandId) {
+        await prisma.brand.deleteMany({ where: { id: brandId } });
+      }
+      const userIds = [customerId, adminId].filter(Boolean);
+      if (userIds.length > 0) {
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      }
+    }
+
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('GET / returns Hello World!', () => {
     return request(app.getHttpServer())
       .get('/')
       .expect(200)
       .expect('Hello World!');
   });
 
-  afterEach(async () => {
-    await app.close();
+  it('runs auth, RBAC, brand, assessment, care plan, routine, and adherence flow', async () => {
+    // 1. Validation check on register
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ name: 'Bad', email: 'not-an-email', password: '123' })
+      .expect(400);
+
+    // 2. Register customer and admin accounts
+    const custRegRes = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        name: 'E2E Customer',
+        email: customerEmail,
+        password,
+      })
+      .expect(201);
+    customerId = (custRegRes.body as { user: { id: string } }).user.id;
+
+    const adminRegRes = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        name: 'E2E Admin',
+        email: adminEmail,
+        password,
+      })
+      .expect(201);
+    adminId = (adminRegRes.body as { user: { id: string } }).user.id;
+
+    await prisma.user.update({
+      where: { id: adminId },
+      data: { role: 'ADMIN' },
+    });
+
+    // 3. Log in as both users
+    const custLoginRes = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: customerEmail, password })
+      .expect(201);
+    const customerToken = (custLoginRes.body as { accessToken: string })
+      .accessToken;
+
+    const adminLoginRes = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: adminEmail, password })
+      .expect(201);
+    const adminToken = (adminLoginRes.body as { accessToken: string })
+      .accessToken;
+
+    // 4. Customer cannot access admin routes
+    await request(app.getHttpServer())
+      .post('/brands')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ name: 'Unauthorized Brand', slug: `${brandSlug}-unauth` })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get('/analytics/admin-dashboard')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(403);
+
+    // 5. Admin creates brand, care plan, and Day 1 routine task
+    const brandRes = await request(app.getHttpServer())
+      .post('/brands')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'E2E Wellness Brand',
+        slug: brandSlug,
+        description: 'Automated e2e test brand',
+      })
+      .expect(201);
+    brandId = (brandRes.body as { id: string }).id;
+
+    const carePlanRes = await request(app.getHttpServer())
+      .post('/care-plans')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        userId: customerId,
+        brandId,
+        title: 'E2E 30-Day Plan',
+        durationDays: 30,
+      })
+      .expect(201);
+    carePlanId = (carePlanRes.body as { id: string }).id;
+
+    const routineRes = await request(app.getHttpServer())
+      .post('/routines')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        carePlanId,
+        title: 'Morning Hydration',
+        dayNumber: 1,
+        timeOfDay: 'MORNING',
+      })
+      .expect(201);
+    routineTaskId = (routineRes.body as { id: string }).id;
+
+    // 6. Customer submits assessment
+    const assessmentRes = await request(app.getHttpServer())
+      .post('/assessments')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        brandId,
+        answers: { sleepHours: 7, goal: 'consistency' },
+      })
+      .expect(201);
+    assessmentId = (assessmentRes.body as { id: string }).id;
+
+    // 7. Customer fetches today's routine and completes it twice (idempotent)
+    const routinesListRes = await request(app.getHttpServer())
+      .get('/routines')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(200);
+    const routines = routinesListRes.body as { id: string }[];
+    expect(routines.some((t) => t.id === routineTaskId)).toBe(true);
+
+    await request(app.getHttpServer())
+      .patch(`/routines/${routineTaskId}/complete`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .patch(`/routines/${routineTaskId}/complete`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(200);
+
+    // 8. Adherence reflects 100% completion for today
+    const adherenceRes = await request(app.getHttpServer())
+      .get('/analytics/adherence')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(200);
+
+    expect(adherenceRes.body).toEqual({
+      totalTasks: 1,
+      completedTasks: 1,
+      pendingTasks: 0,
+      adherenceRate: 100,
+    });
   });
 });

@@ -6,60 +6,45 @@ import {
   Patch,
   Body,
   Param,
+  ParseUUIDPipe,
   Request,
   UseGuards,
-  ForbiddenException,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { RoutinesService } from './routines.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { CreateRoutineDto } from './dto/create-routine.dto';
 
+@ApiTags('Routines')
+@ApiBearerAuth()
 @Controller('routines')
 @UseGuards(JwtAuthGuard)
 export class RoutinesController {
-  constructor(
-    private readonly routinesService: RoutinesService,
-  ) {}
+  constructor(private readonly routinesService: RoutinesService) {}
 
-  // Admin creates a routine task
   @Post()
-  create(
-    @Request() req: { user: { userId: string; role: string } },
-    @Body()
-    body: {
-      carePlanId: string;
-      title: string;
-      description?: string;
-      dayNumber: number;
-      timeOfDay?: string;
-    },
-  ) {
-    if (req.user.role !== 'ADMIN') {
-      throw new ForbiddenException(
-        'Only administrators can create routine tasks',
-      );
-    }
-
+  @ApiOperation({ summary: 'Create a routine task on an active care plan (admin only)' })
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  create(@Body() body: CreateRoutineDto) {
     return this.routinesService.create(body);
   }
 
-  // Customer gets their own routine tasks
   @Get()
-  findAll(
-    @Request() req: { user: { userId: string } },
-  ) {
+  @ApiOperation({ summary: "Get today's scheduled routine tasks for the customer" })
+  findAll(@Request() req: { user: { userId: string } }) {
     return this.routinesService.findAll(req.user.userId);
   }
 
-  // Customer marks a task as completed
   @Patch(':id/complete')
+  @ApiOperation({ summary: 'Mark a scheduled routine task as completed for today' })
   complete(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Request() req: { user: { userId: string } },
   ) {
-    return this.routinesService.complete(
-      id,
-      req.user.userId,
-    );
+    return this.routinesService.complete(id, req.user.userId);
   }
 }

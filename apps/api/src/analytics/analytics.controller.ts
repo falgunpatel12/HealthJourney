@@ -5,12 +5,16 @@ import {
   Get,
   Request,
   UseGuards,
-  ForbiddenException,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AnalyticsService } from './analytics.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { RolesGuard } from '../common/guards/roles.guard';
 
+@ApiTags('Analytics')
+@ApiBearerAuth()
 @Controller('analytics')
 @UseGuards(JwtAuthGuard)
 export class AnalyticsController {
@@ -19,6 +23,7 @@ export class AnalyticsController {
   ) {}
 
   @Get('adherence')
+  @ApiOperation({ summary: "Get today's adherence rate for the signed-in customer" })
   getAdherence(
     @Request() req: { user: { userId: string } },
   ) {
@@ -28,6 +33,7 @@ export class AnalyticsController {
   }
 
   @Get('weekly-adherence')
+  @ApiOperation({ summary: 'Get 7-day daily adherence breakdown for the customer' })
   getWeeklyAdherence(
     @Request() req: { user: { userId: string } },
   ) {
@@ -37,17 +43,10 @@ export class AnalyticsController {
   }
 
   @Get('admin-dashboard')
-  getAdminDashboard(
-    @Request() req: {
-      user: { userId: string; role: string };
-    },
-  ) {
-    if (req.user.role !== 'ADMIN') {
-      throw new ForbiddenException(
-        'Only admins can access dashboard analytics',
-      );
-    }
-
+  @ApiOperation({ summary: 'Get platform-wide dashboard metrics (admin only)' })
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  getAdminDashboard() {
     return this.analyticsService.getAdminDashboard();
   }
 }

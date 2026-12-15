@@ -1,0 +1,13 @@
+{
+  "name": "healthjourney",
+  "private": true,
+  "scripts": {
+    "dev:api": "pnpm --filter api start:dev",
+    "dev:admin": "pnpm --filter admin dev",
+    "build": "pnpm --filter api build && pnpm --filter admin build",
+    "lint": "pnpm --filter api lint && pnpm --filter admin lint",
+    "test": "pnpm --filter api test",
+    "test:e2e": "pnpm --filter api test:e2e",
+    "db:seed": "pnpm --filter api db:seed"
+  }
+}

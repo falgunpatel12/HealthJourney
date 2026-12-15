@@ -1,30 +1,67 @@
 
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  addDaysToDateKey,
+  dateKeyToUtcDate,
+  getIndiaDateKey,
+  getScheduledDateKey,
+} from '../common/utils/date.util';
 
 @Injectable()
 export class AnalyticsService {
   constructor(private prisma: PrismaService) {}
 
   async getCustomerAdherence(userId: string) {
+    const todayKey = getIndiaDateKey();
+
     const tasks = await this.prisma.routineTask.findMany({
       where: {
         isActive: true,
-        carePlan: { userId },
+        dayNumber: { gte: 1 },
+        carePlan: {
+          userId,
+          status: 'ACTIVE',
+        },
       },
       include: {
+        carePlan: {
+          select: {
+            startDate: true,
+            endDate: true,
+            durationDays: true,
+          },
+        },
         completions: {
-          where: { userId },
+          where: {
+            userId,
+            completedDate: {
+              gte: dateKeyToUtcDate(todayKey),
+              lt: dateKeyToUtcDate(addDaysToDateKey(todayKey, 1)),
+            },
+          },
         },
       },
     });
 
-    const totalTasks = tasks.length;
+    const todayTasks = tasks.filter((task) => {
+      const scheduledDate = getScheduledDateKey(
+        task.carePlan.startDate,
+        task.dayNumber,
+      );
 
-    const completedTasks = tasks.filter((task) =>
-      task.completions.some(
-        (completion) => completion.isCompleted,
-      ),
+      return (
+        scheduledDate === todayKey &&
+        task.dayNumber <= task.carePlan.durationDays &&
+        (!task.carePlan.endDate ||
+          todayKey <= getIndiaDateKey(task.carePlan.endDate))
+      );
+    });
+
+    const totalTasks = todayTasks.length;
+
+    const completedTasks = todayTasks.filter((task) =>
+      task.completions.some((completion) => completion.isCompleted),
     ).length;
 
     const pendingTasks = totalTasks - completedTasks;
@@ -43,31 +80,26 @@ export class AnalyticsService {
   }
 
   async getWeeklyAdherence(userId: string) {
-    // Use UTC calendar dates consistently with routine completion records.
-    const today = new Date();
-    const todayStart = new Date(
-      Date.UTC(
-        today.getUTCFullYear(),
-        today.getUTCMonth(),
-        today.getUTCDate(),
-      ),
-    );
+    const todayKey = getIndiaDateKey();
+    const weekStartKey = addDaysToDateKey(todayKey, -6);
 
-    const weekStart = new Date(todayStart);
-    weekStart.setUTCDate(weekStart.getUTCDate() - 6);
-
-    const dateKey = (date: Date) =>
-      date.toISOString().slice(0, 10);
+    const weekStart = dateKeyToUtcDate(weekStartKey);
+    const tomorrow = dateKeyToUtcDate(addDaysToDateKey(todayKey, 1));
 
     const tasks = await this.prisma.routineTask.findMany({
       where: {
         isActive: true,
-        carePlan: { userId },
+        carePlan: {
+          userId,
+          status: 'ACTIVE',
+        },
       },
       include: {
         carePlan: {
           select: {
             startDate: true,
+            endDate: true,
+            durationDays: true,
           },
         },
         completions: {
@@ -75,45 +107,46 @@ export class AnalyticsService {
             userId,
             completedDate: {
               gte: weekStart,
-              lt: new Date(todayStart.getTime() + 86400000),
+              lt: tomorrow,
             },
           },
         },
       },
     });
 
-    const dailyProgress = Array.from(
-      { length: 7 },
-      (_, index) => {
-        const date = new Date(weekStart);
-        date.setUTCDate(date.getUTCDate() + index);
+    const dailyProgress = Array.from({ length: 7 }, (_, index) => {
+      const date = addDaysToDateKey(weekStartKey, index);
 
-        return {
-          date: dateKey(date),
-          totalTasks: 0,
-          completedTasks: 0,
-          pendingTasks: 0,
-          adherenceRate: 0,
-        };
-      },
-    );
+      return {
+        date,
+        totalTasks: 0,
+        completedTasks: 0,
+        pendingTasks: 0,
+        adherenceRate: 0,
+      };
+    });
 
     const dailyMap = new Map(
       dailyProgress.map((day) => [day.date, day]),
     );
 
     for (const task of tasks) {
-      // A task's dayNumber determines its scheduled date
-      // relative to the care plan's start date.
-      const scheduledDate = new Date(task.carePlan.startDate);
-      scheduledDate.setUTCHours(0, 0, 0, 0);
-      scheduledDate.setUTCDate(
-        scheduledDate.getUTCDate() + task.dayNumber - 1,
+      const scheduledDate = getScheduledDateKey(
+        task.carePlan.startDate,
+        task.dayNumber,
       );
 
-      const key = dateKey(scheduledDate);
-      const day = dailyMap.get(key);
+      if (
+        task.dayNumber > task.carePlan.durationDays ||
+        scheduledDate < weekStartKey ||
+        scheduledDate > todayKey ||
+        (task.carePlan.endDate &&
+          scheduledDate > getIndiaDateKey(task.carePlan.endDate))
+      ) {
+        continue;
+      }
 
+      const day = dailyMap.get(scheduledDate);
       if (!day) continue;
 
       day.totalTasks += 1;
@@ -121,7 +154,8 @@ export class AnalyticsService {
       const completed = task.completions.some(
         (completion) =>
           completion.isCompleted &&
-          dateKey(completion.completedDate) === key,
+          completion.completedDate.toISOString().slice(0, 10) ===
+            scheduledDate,
       );
 
       if (completed) {
@@ -156,69 +190,76 @@ export class AnalyticsService {
         ? 0
         : Math.round((completedTasks / totalTasks) * 100);
 
-    const todayProgress = dailyMap.get(dateKey(todayStart))!;
-
     return {
       period: 'LAST_7_DAYS',
-      startDate: dateKey(weekStart),
-      endDate: dateKey(todayStart),
+      startDate: weekStartKey,
+      endDate: todayKey,
       totalTasks,
       completedTasks,
       pendingTasks,
       adherenceRate,
-      today: todayProgress,
+      today: dailyMap.get(todayKey)!,
       dailyProgress,
     };
   }
-async getAdminDashboard() {
-  const [
-    totalCustomers,
-    activeCarePlans,
-    submittedAssessments,
-    activeRoutineTasks,
-    completedRoutineTasks,
-  ] = await Promise.all([
-    this.prisma.user.count({
-      where: { role: 'CUSTOMER' },
-    }),
 
-    this.prisma.carePlan.count({
-      where: { status: 'ACTIVE' },
-    }),
+  async getAdminDashboard() {
+    const [
+      totalCustomers,
+      activeCarePlans,
+      submittedAssessments,
+      routineTasks,
+    ] = await Promise.all([
+      this.prisma.user.count({
+        where: { role: 'CUSTOMER' },
+      }),
 
-    this.prisma.assessment.count({
-      where: { status: 'SUBMITTED' },
-    }),
+      this.prisma.carePlan.count({
+        where: { status: 'ACTIVE' },
+      }),
 
-    this.prisma.routineTask.count({
-      where: { isActive: true },
-    }),
+      this.prisma.assessment.count({
+        where: { status: 'SUBMITTED' },
+      }),
 
-    this.prisma.routineCompletion.count({
-      where: {
-        isCompleted: true,
-        routineTask: {
+      this.prisma.routineTask.findMany({
+        where: {
           isActive: true,
+          carePlan: {
+            status: 'ACTIVE',
+          },
         },
-      },
-    }),
-  ]);
+        select: {
+          id: true,
+          completions: {
+            where: { isCompleted: true },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      }),
+    ]);
 
-  const routineCompletionRate =
-    activeRoutineTasks === 0
-      ? 0
-      : Math.round(
-          (completedRoutineTasks / activeRoutineTasks) * 100,
-        );
+    const activeRoutineTasks = routineTasks.length;
 
-  return {
-    totalCustomers,
-    activeCarePlans,
-    submittedAssessments,
-    activeRoutineTasks,
-    completedRoutineTasks,
-    routineCompletionRate,
-  };
-}
+    const completedRoutineTasks = routineTasks.filter(
+      (task) => task.completions.length > 0,
+    ).length;
 
+    const routineCompletionRate =
+      activeRoutineTasks === 0
+        ? 0
+        : Math.round(
+            (completedRoutineTasks / activeRoutineTasks) * 100,
+          );
+
+    return {
+      totalCustomers,
+      activeCarePlans,
+      submittedAssessments,
+      activeRoutineTasks,
+      completedRoutineTasks,
+      routineCompletionRate,
+    };
+  }
 }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Login from './components/Login';
 import Customers from './components/Customers';
+import Brands from './components/Brands';
 import api from './services/api';
 import './App.css';
 
@@ -14,7 +15,7 @@ interface DashboardStats {
   routineCompletionRate: number;
 }
 
-type Page = 'dashboard' | 'customers';
+type Page = 'dashboard' | 'customers' | 'brands';
 
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(
@@ -25,6 +26,19 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [activePage, setActivePage] = useState<Page>('dashboard');
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setStats(null);
+      setActivePage('dashboard');
+      setIsLoggedIn(false);
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isLoggedIn) return;
@@ -88,6 +102,14 @@ function App() {
             <span className="nav-icon">♙</span>
             Customers
           </button>
+
+          <button
+            className={`sidebar-link ${activePage === 'brands' ? 'active' : ''}`}
+            onClick={() => setActivePage('brands')}
+          >
+            <span className="nav-icon">◈</span>
+            Brands
+          </button>
         </nav>
 
         <div className="sidebar-bottom">
@@ -113,7 +135,9 @@ function App() {
             <h1>
               {activePage === 'dashboard'
                 ? 'Dashboard Overview'
-                : 'Customer Management'}
+                : activePage === 'customers'
+                  ? 'Customer Management'
+                  : 'Brand Management'}
             </h1>
           </div>
 
@@ -200,6 +224,12 @@ function App() {
         {activePage === 'customers' && (
           <div className="page-content">
             <Customers />
+          </div>
+        )}
+
+        {activePage === 'brands' && (
+          <div className="page-content">
+            <Brands />
           </div>
         )}
       </main>

@@ -27,8 +27,11 @@ export class AuthService {
     email: string;
     password: string;
   }) {
+    const email = data.email.trim().toLowerCase();
+    const name = data.name.trim();
+
     const existingUser = await this.prisma.user.findUnique({
-      where: { email: data.email },
+      where: { email },
     });
 
     if (existingUser) {
@@ -41,8 +44,8 @@ export class AuthService {
 
     const user = await this.prisma.user.create({
       data: {
-        name: data.name,
-        email: data.email,
+        name,
+        email,
         password: hashedPassword,
       },
       select: {
@@ -60,8 +63,10 @@ export class AuthService {
   }
 
   async login(data: { email: string; password: string }) {
+    const email = data.email.trim().toLowerCase();
+
     const user = await this.prisma.user.findUnique({
-      where: { email: data.email },
+      where: { email },
     });
 
     if (!user) {
@@ -69,6 +74,10 @@ export class AuthService {
     }
 
     const [salt, storedHash] = user.password.split(':');
+    if (!salt || !storedHash) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
     const derivedKey = (await scrypt(data.password, salt, 64)) as Buffer;
     const storedBuffer = Buffer.from(storedHash, 'hex');
 
