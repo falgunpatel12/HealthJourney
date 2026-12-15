@@ -4,7 +4,7 @@ HealthJourney is an independent full-stack portfolio project that demonstrates h
 
 The platform includes a NestJS REST API, a React-based administrative dashboard, and a PostgreSQL database. It demonstrates authentication, role-based authorization, resource ownership, and customer routine tracking.
 
-> **Project status:** Core backend APIs, customer workflows, and the administrative dashboard are implemented. The React Native mobile workspace is currently a starter implementation.
+> **Project status:** Core backend APIs (with assessment scoring, rate-limited auth, Prisma enums, and Swagger docs), the administrative dashboard, and the 4-screen Expo mobile app are implemented. Cloud deployment and live demo URLs are ready to configure via Render/Railway + Vercel.
 
 ## Features
 
@@ -15,11 +15,11 @@ The platform includes a NestJS REST API, a React-based administrative dashboard,
 - Role-based access control for administrative operations.
 - Protected API endpoints.
 
-### Customer Assessments
-- Submit customer assessments.
-- Associate assessments with healthcare brands.
-- Store structured assessment responses.
-- Retrieve assessment history.
+### Customer Assessments & Scoring
+- Submit structured lifestyle & hair-fall assessments (`sleepHours`, `stressLevel`, `hairFallStage`, `dietQuality`, `scalpCondition`).
+- Automatically compute a `0–100` risk score, severity tier (`LOW` / `MODERATE` / `HIGH`), and root causes.
+- Generate tailored care-plan templates with suggested daily routine tasks.
+- One-click **Use Recommended Plan** prefill in the Admin Dashboard.
 
 ### Care Plan Management
 - Create care plans for customers.
@@ -42,10 +42,11 @@ The platform includes a NestJS REST API, a React-based administrative dashboard,
 - Create and list healthcare brands.
 - Monitor routine completion information.
 
-### Analytics
-- Customer adherence metrics.
-- Weekly adherence summaries.
-- Administrative dashboard statistics.
+### Customer Mobile App (Expo / React Native)
+- Sign in and register (`LoginScreen`).
+- View today's scheduled routine tasks (`TodayTasksScreen`).
+- Inspect task instructions and tap to complete (`TaskCompletionScreen`).
+- View today and 7-day daily adherence bars (`WeeklyProgressScreen`).
 
 ## Technology Stack
 
@@ -219,23 +220,33 @@ pnpm dev:admin
 
 Admin dashboard: `http://localhost:5173`
 
-### 7. Lint, build, and test
+### 7. Start the mobile app (Expo)
+
+Copy `apps/mobile/.env.example` to `apps/mobile/.env` if needed (use your machine's LAN IP or `http://10.0.2.2:3000` for Android emulator):
+
+```bash
+pnpm --filter mobile start
+```
+
+### 8. Lint, build, and test
 
 ```bash
 pnpm lint
 pnpm build
+pnpm --filter mobile typecheck
 pnpm test
 pnpm test:e2e
 ```
 
 ## Security
 
-- Passwords are stored as salted `scrypt` hashes.
+- Passwords are stored as salted `scrypt` hashes and verified with `timingSafeEqual`.
 - JWT authentication protects private endpoints.
-- Role-based authorization restricts administrative operations.
+- Auth routes (`/auth/login`, `/auth/register`) are rate-limited using `@nestjs/throttler`.
+- Role-based authorization (`UserRole` enum + `RolesGuard`) restricts administrative operations.
 - Ownership checks protect customer-specific resources.
-- DTO validation is applied to incoming requests.
-- Environment variables are used for sensitive configuration.
+- Strict nested DTO validation (`ValidationPipe`) is applied to incoming requests.
+- Environment variables are used for sensitive configuration. **Always override `SEED_ADMIN_PASSWORD` and `JWT_SECRET` in any deployed environment.**
 
 ## Development Status
 
@@ -248,19 +259,25 @@ pnpm test:e2e
 | Care plan APIs | Implemented |
 | Routine tracking APIs | Implemented |
 | Customer adherence analytics | Implemented |
-| Admin dashboard | Implemented (stats, search, brand & care plan management) |
+| Assessment scoring & plan recommendations | Implemented |
+| Admin dashboard | Implemented (stats, search, brands, care plan & routine creation) |
 | Customer management interface | Implemented |
 | Swagger API documentation | Implemented (`/docs`) |
 | Automated unit & e2e tests | Implemented (unit + Postgres e2e suite) |
 | GitHub Actions CI | Implemented |
-| React Native mobile workspace | Starter implementation |
-| Cloud deployment | Planned |
+| React Native mobile app | Implemented (4 core customer screens) |
+| Cloud deployment | Config ready (`render.yaml`, `apps/admin/vercel.json`) |
+
+## Deployment
+
+- **Backend + PostgreSQL (Render):** A [render.yaml](render.yaml) blueprint is included for deploying `apps/api` and a managed PostgreSQL database. Set `CORS_ORIGIN` to your deployed admin URL and override `SEED_ADMIN_PASSWORD` before running `pnpm db:seed`.
+- **Admin Dashboard (Vercel):** Deploy `apps/admin` with root directory `apps/admin` and set `VITE_API_URL` to your deployed API URL.
 
 ## Future Improvements
 
-- Build out the customer-facing mobile application.
-- Add rate limiting (`@nestjs/throttler`) and centralized logging/monitoring.
-- Deploy the backend, database, and frontend applications.
+- Deploy live demo URLs and attach screenshots / walkthrough video to this README.
+- Add centralized logging and monitoring.
+- Add end-to-end mobile assessment submission flow.
 
 ## Disclaimer
 
