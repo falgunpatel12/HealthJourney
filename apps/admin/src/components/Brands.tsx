@@ -109,28 +109,39 @@ function Brands() {
 
   return (
     <section>
-      <h2>Healthcare Brands</h2>
-      <p>Create and view active healthcare brands on the platform.</p>
+      <div className="hj-section-header">
+        <div>
+          <h2>Healthcare Brands</h2>
+          <p>Create and manage active care programs available on the platform.</p>
+        </div>
+      </div>
 
-      <form onSubmit={handleCreateBrand} style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Create New Brand</h3>
+      <form onSubmit={handleCreateBrand} className="hj-card">
+        <h3 className="hj-card-title">Create New Brand</h3>
 
-        <div style={fieldRowStyle}>
-          <div style={fieldColStyle}>
-            <label style={labelStyle}>Brand Name</label>
+        <div className="hj-grid-2">
+          <div>
+            <label className="hj-label" htmlFor="brand-name">
+              Brand Name
+            </label>
             <input
+              id="brand-name"
+              className="hj-input"
               type="text"
               placeholder="e.g. Vitality Care"
               value={name}
               onChange={(e) => handleNameChange(e.target.value)}
               required
-              style={inputStyle}
             />
           </div>
 
-          <div style={fieldColStyle}>
-            <label style={labelStyle}>Slug</label>
+          <div>
+            <label className="hj-label" htmlFor="brand-slug">
+              URL Slug
+            </label>
             <input
+              id="brand-slug"
+              className="hj-input"
               type="text"
               placeholder="e.g. vitality-care"
               value={slug}
@@ -140,61 +151,73 @@ function Brands() {
               }}
               required
               pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$"
-              style={inputStyle}
             />
           </div>
         </div>
 
-        <label style={labelStyle}>Description (optional)</label>
+        <label className="hj-label" htmlFor="brand-desc">
+          Description (optional)
+        </label>
         <input
+          id="brand-desc"
+          className="hj-input"
           type="text"
           placeholder="Short description of the care brand"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          style={inputStyle}
         />
 
         {formError && <p className="error-message">{formError}</p>}
-        {formSuccess && <p style={successStyle}>{formSuccess}</p>}
+        {formSuccess && <p className="success-message">{formSuccess}</p>}
 
-        <button type="submit" disabled={submitting} style={primaryButtonStyle}>
-          {submitting ? 'Creating...' : 'Create Brand'}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="hj-btn-primary"
+        >
+          {submitting ? 'Creating...' : '+ Create Brand'}
         </button>
       </form>
 
-      <div style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Active Brands ({brands.length})</h3>
+      <div className="hj-card">
+        <h3 className="hj-card-title">Active Brands ({brands.length})</h3>
         {loading && <p>Loading brands...</p>}
         {error && <p className="error-message">{error}</p>}
 
         {!loading && !error && brands.length === 0 && (
-          <p>No active brands yet. Create one above.</p>
+          <p style={{ color: 'var(--hj-ink-muted)' }}>
+            No active brands yet. Create one above.
+          </p>
         )}
 
         {!loading && !error && brands.length > 0 && (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <div className="hj-table-wrap">
+            <table className="hj-table">
               <thead>
                 <tr>
-                  <th style={cellStyle}>Name</th>
-                  <th style={cellStyle}>Slug</th>
-                  <th style={cellStyle}>Description</th>
-                  <th style={cellStyle}>Created</th>
+                  <th>Name</th>
+                  <th>Slug</th>
+                  <th>Description</th>
+                  <th>Status</th>
+                  <th>Created</th>
                 </tr>
               </thead>
               <tbody>
                 {brands.map((brand) => (
                   <tr key={brand.id}>
-                    <td style={cellStyle}>
+                    <td>
                       <strong>{brand.name}</strong>
                     </td>
-                    <td style={cellStyle}>
+                    <td>
                       <code>{brand.slug}</code>
                     </td>
-                    <td style={cellStyle}>{brand.description || '—'}</td>
-                    <td style={cellStyle}>
-                      {new Date(brand.createdAt).toLocaleDateString()}
+                    <td style={{ color: 'var(--hj-ink-muted)' }}>
+                      {brand.description || '—'}
                     </td>
+                    <td>
+                      <span className="hj-badge hj-badge-success">Active</span>
+                    </td>
+                    <td>{new Date(brand.createdAt).toLocaleDateString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -205,63 +228,5 @@ function Brands() {
     </section>
   );
 }
-
-const cardStyle: React.CSSProperties = {
-  background: 'white',
-  padding: '24px',
-  borderRadius: '14px',
-  marginTop: '20px',
-  border: '1px solid #e5eaf1',
-};
-
-const fieldRowStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-  gap: '14px',
-};
-
-const fieldColStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-};
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '12px',
-  fontWeight: 600,
-  color: '#475569',
-  marginBottom: '6px',
-};
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '10px 12px',
-  marginBottom: '14px',
-  border: '1px solid #dbe2ea',
-  borderRadius: '8px',
-};
-
-const primaryButtonStyle: React.CSSProperties = {
-  padding: '10px 16px',
-  border: 'none',
-  borderRadius: '8px',
-  background: '#2563eb',
-  color: 'white',
-  fontWeight: 600,
-};
-
-const successStyle: React.CSSProperties = {
-  padding: '10px 14px',
-  color: '#15803d',
-  background: '#f0fdf4',
-  border: '1px solid #bbf7d0',
-  borderRadius: '8px',
-};
-
-const cellStyle: React.CSSProperties = {
-  padding: '12px',
-  textAlign: 'left',
-  borderBottom: '1px solid #e5eaf1',
-};
 
 export default Brands;

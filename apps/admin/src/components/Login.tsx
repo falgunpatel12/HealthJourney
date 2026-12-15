@@ -1,6 +1,6 @@
-
 import { useState, type FormEvent } from 'react';
 import api from '../services/api';
+import { LeafBrandIcon } from './Icons';
 
 interface LoginProps {
   onLogin: () => void;
@@ -42,7 +42,6 @@ function Login({ onLogin }: LoginProps) {
       }
 
       localStorage.setItem('adminToken', token);
-
       onLogin();
     } catch {
       setError('Invalid email or password. Please try again.');
@@ -52,69 +51,66 @@ function Login({ onLogin }: LoginProps) {
   };
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'grid',
-      placeItems: 'center',
-      background: '#f4f7fb',
-      fontFamily: 'Arial, sans-serif',
-    }}>
-      <form onSubmit={handleLogin} style={{
-        width: '340px',
-        padding: '32px',
-        background: '#fff',
-        borderRadius: '16px',
-        boxShadow: '0 8px 30px rgba(0,0,0,0.07)',
-      }}>
-        <h1 style={{ color: '#173b63' }}>HealthJourney</h1>
-        <p style={{ color: '#64748b' }}>Admin Portal</p>
+    <div className="hj-login-page">
+      <form onSubmit={handleLogin} className="hj-login-card">
+        <div className="hj-login-brand">
+          <div className="brand-icon">
+            <LeafBrandIcon size={22} />
+          </div>
+          <div>
+            <h1>HealthJourney</h1>
+            <span
+              style={{
+                fontSize: '10px',
+                fontWeight: 700,
+                letterSpacing: '1px',
+                color: 'var(--hj-primary)',
+              }}
+            >
+              CARE MANAGEMENT ADMIN
+            </span>
+          </div>
+        </div>
 
-        <label>Email</label>
+        <p className="hj-login-subtitle">
+          Sign in to review customer lifestyle assessments, assign personalized
+          care plans, and monitor daily routine adherence.
+        </p>
+
+        <label className="hj-label" htmlFor="login-email">
+          Administrator Email
+        </label>
         <input
+          id="login-email"
+          className="hj-input"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
-          style={{
-            display: 'block',
-            width: '100%',
-            padding: '12px',
-            margin: '8px 0 18px',
-            boxSizing: 'border-box',
-          }}
         />
 
-        <label>Password</label>
+        <label className="hj-label" htmlFor="login-password">
+          Password
+        </label>
         <input
+          id="login-password"
+          className="hj-input"
           type="password"
+          placeholder="Enter your password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
-          style={{
-            display: 'block',
-            width: '100%',
-            padding: '12px',
-            margin: '8px 0 18px',
-            boxSizing: 'border-box',
-          }}
         />
 
-        {error && <p style={{ color: 'red' }}>{error}</p>}
+        {error && <p className="error-message">{error}</p>}
 
         <button
           type="submit"
           disabled={loading}
-          style={{
-            width: '100%',
-            padding: '13px',
-            border: 'none',
-            borderRadius: '8px',
-            background: '#2563eb',
-            color: 'white',
-            cursor: 'pointer',
-          }}
+          className="hj-btn-primary"
+          style={{ width: '100%', padding: '12px 16px', marginTop: '4px' }}
         >
-          {loading ? 'Signing in...' : 'Sign in'}
+          {loading ? 'Signing in...' : 'Sign in to Dashboard'}
         </button>
       </form>
     </div>

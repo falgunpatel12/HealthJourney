@@ -1,7 +1,7 @@
-
 import { useEffect, useState } from 'react';
 import api from '../services/api';
 import CustomerDetails from './CustomerDetails';
+import { SearchIcon } from './Icons';
 
 interface Customer {
   id: string;
@@ -11,22 +11,30 @@ interface Customer {
   createdAt: string;
 }
 
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || 'C';
+}
+
 function Customers() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     const fetchCustomers = async () => {
       try {
-        const response = await api.get('/users');
-
+        const response = await api.get<Customer[]>('/users');
         setCustomers(
-          response.data.filter(
-            (user: Customer) => user.role === 'CUSTOMER',
-          ),
+          response.data.filter((user) => user.role === 'CUSTOMER'),
         );
       } catch {
         setError('Unable to load customers.');
@@ -35,7 +43,7 @@ function Customers() {
       }
     };
 
-    fetchCustomers();
+    void fetchCustomers();
   }, []);
 
   if (selectedCustomerId) {
@@ -49,7 +57,6 @@ function Customers() {
 
   const filteredCustomers = customers.filter((customer) => {
     const query = search.toLowerCase();
-
     return (
       customer.name.toLowerCase().includes(query) ||
       customer.email.toLowerCase().includes(query)
@@ -57,69 +64,67 @@ function Customers() {
   });
 
   if (loading) return <p>Loading customers...</p>;
-
-  if (error) return <p>{error}</p>;
+  if (error) return <p className="error-message">{error}</p>;
 
   return (
-    <section style={{ marginTop: '32px' }}>
-      <h2>Customer Management</h2>
-      <p>Manage and view registered customers.</p>
+    <section>
+      <div className="hj-section-header">
+        <div>
+          <h2>Registered Customers</h2>
+          <p>
+            Select a customer to inspect assessment scores, root causes, and
+            manage care plans.
+          </p>
+        </div>
 
-      <input
-        type="text"
-        placeholder="Search by name or email..."
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        style={{
-          width: '100%',
-          maxWidth: '400px',
-          padding: '12px',
-          margin: '16px 0',
-          border: '1px solid #dbe2ea',
-          borderRadius: '8px',
-        }}
-      />
+        <div className="hj-search-wrap">
+          <span className="hj-search-icon">
+            <SearchIcon />
+          </span>
+          <input
+            type="text"
+            className="hj-search-input"
+            placeholder="Search by name or email..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+      </div>
 
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{
-          width: '100%',
-          borderCollapse: 'collapse',
-          background: 'white',
-        }}>
+      <div className="hj-table-wrap">
+        <table className="hj-table">
           <thead>
             <tr>
-              <th style={cellStyle}>Customer Name</th>
-              <th style={cellStyle}>Email</th>
-              <th style={cellStyle}>Joined Date</th>
-              <th style={cellStyle}>Status</th>
-              <th style={cellStyle}>Action</th>
+              <th>Customer</th>
+              <th>Email</th>
+              <th>Joined</th>
+              <th>Status</th>
+              <th>Action</th>
             </tr>
           </thead>
 
           <tbody>
             {filteredCustomers.map((customer) => (
               <tr key={customer.id}>
-                <td style={cellStyle}>{customer.name}</td>
-                <td style={cellStyle}>{customer.email}</td>
-                <td style={cellStyle}>
-                  {new Date(customer.createdAt).toLocaleDateString()}
+                <td>
+                  <div className="hj-avatar-cell">
+                    <span className="hj-avatar-sm">
+                      {getInitials(customer.name)}
+                    </span>
+                    <strong>{customer.name}</strong>
+                  </div>
                 </td>
-                <td style={cellStyle}>
-                  <span style={{
-                    color: '#15803d',
-                    background: '#dcfce7',
-                    padding: '5px 10px',
-                    borderRadius: '20px',
-                  }}>
-                    Active
-                  </span>
+                <td>{customer.email}</td>
+                <td>{new Date(customer.createdAt).toLocaleDateString()}</td>
+                <td>
+                  <span className="hj-badge hj-badge-success">Active</span>
                 </td>
-                <td style={cellStyle}>
+                <td>
                   <button
                     onClick={() => setSelectedCustomerId(customer.id)}
-                    style={viewButtonStyle}
+                    className="hj-btn-secondary"
                   >
-                    View Details
+                    View Journey →
                   </button>
                 </td>
               </tr>
@@ -127,8 +132,8 @@ function Customers() {
 
             {filteredCustomers.length === 0 && (
               <tr>
-                <td colSpan={5} style={cellStyle}>
-                  No customers found.
+                <td colSpan={5} style={{ color: 'var(--hj-ink-muted)' }}>
+                  No customers match your search.
                 </td>
               </tr>
             )}
@@ -136,26 +141,12 @@ function Customers() {
         </table>
       </div>
 
-      <p>
-        Total customers: <strong>{filteredCustomers.length}</strong>
+      <p style={{ marginTop: '14px', fontSize: '13px', color: 'var(--hj-ink-muted)' }}>
+        Showing <strong>{filteredCustomers.length}</strong> of{' '}
+        <strong>{customers.length}</strong> customers
       </p>
     </section>
   );
 }
-
-const cellStyle: React.CSSProperties = {
-  padding: '14px',
-  textAlign: 'left',
-  borderBottom: '1px solid #e5eaf1',
-};
-
-const viewButtonStyle: React.CSSProperties = {
-  padding: '8px 12px',
-  border: 'none',
-  borderRadius: '6px',
-  background: '#2563eb',
-  color: 'white',
-  cursor: 'pointer',
-};
 
 export default Customers;

@@ -84,13 +84,42 @@ function getApiErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function severityBadgeClass(severity: 'LOW' | 'MODERATE' | 'HIGH'): string {
+  if (severity === 'HIGH') return 'hj-badge hj-badge-danger';
+  if (severity === 'MODERATE') return 'hj-badge hj-badge-warn';
+  return 'hj-badge hj-badge-success';
+}
+
+function timeOfDayBadgeClass(timeOfDay: string): string {
+  if (timeOfDay === 'MORNING') return 'hj-badge hj-badge-warn';
+  if (timeOfDay === 'AFTERNOON') return 'hj-badge hj-badge-info';
+  return 'hj-badge hj-badge-indigo';
+}
+
+function formatAnswerLabel(key: string): string {
+  const labels: Record<string, string> = {
+    sleepHours: 'Sleep Duration',
+    stressLevel: 'Stress Level',
+    hairFallStage: 'Hair Fall Stage',
+    dietQuality: 'Diet Quality',
+    scalpCondition: 'Scalp Condition',
+    notes: 'Customer Notes',
+  };
+  return labels[key] ?? key;
+}
+
+function formatAnswerValue(key: string, value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (key === 'sleepHours') return `${String(value)} hrs / night`;
+  return String(value);
+}
+
 function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Create care plan form state
   const [brandId, setBrandId] = useState('');
   const [planTitle, setPlanTitle] = useState('');
   const [planDescription, setPlanDescription] = useState('');
@@ -102,7 +131,6 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
   const [planError, setPlanError] = useState('');
   const [planSuccess, setPlanSuccess] = useState('');
 
-  // Add routine task form state (keyed by carePlanId)
   const [activePlanFormId, setActivePlanFormId] = useState<string | null>(null);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
@@ -263,7 +291,7 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
   if (error || !customer) {
     return (
       <section>
-        <button onClick={onBack} style={secondaryButtonStyle}>
+        <button onClick={onBack} className="hj-btn-secondary">
           ← Back to Customers
         </button>
         <p className="error-message">{error || 'Customer not found.'}</p>
@@ -273,37 +301,81 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
 
   return (
     <section>
-      <button onClick={onBack} style={secondaryButtonStyle}>
+      <button onClick={onBack} className="hj-btn-secondary">
         ← Back to Customers
       </button>
 
-      <h2 style={{ marginTop: '16px' }}>Customer Details</h2>
+      <div className="hj-card">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '16px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div className="hj-avatar-cell">
+            <div
+              className="hj-avatar-sm"
+              style={{ width: '48px', height: '48px', fontSize: '17px' }}
+            >
+              {customer.name[0]?.toUpperCase() ?? 'C'}
+            </div>
+            <div>
+              <h2
+                style={{
+                  margin: 0,
+                  fontFamily: 'Manrope, sans-serif',
+                  fontSize: '20px',
+                }}
+              >
+                {customer.name}
+              </h2>
+              <p
+                style={{
+                  margin: '3px 0 0',
+                  color: 'var(--hj-ink-muted)',
+                  fontSize: '13px',
+                }}
+              >
+                {customer.email} · Joined{' '}
+                {new Date(customer.createdAt).toLocaleDateString()}
+              </p>
+            </div>
+          </div>
 
-      <div style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Profile Information</h3>
-        <p><strong>Name:</strong> {customer.name}</p>
-        <p><strong>Email:</strong> {customer.email}</p>
-        <p>
-          <strong>Joined:</strong>{' '}
-          {new Date(customer.createdAt).toLocaleDateString()}
-        </p>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="hj-badge hj-badge-info">
+              {customer.assessments.length} Assessments
+            </span>
+            <span className="hj-badge hj-badge-success">
+              {customer.carePlans.length} Care Plans
+            </span>
+          </div>
+        </div>
       </div>
 
-      <div style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Assign New Care Plan</h3>
+      <div className="hj-card">
+        <h3 className="hj-card-title">Assign Personalized Care Plan</h3>
 
         {brands.length === 0 ? (
-          <p>No active brands available. Create a brand in the Brands tab first.</p>
+          <p style={{ color: 'var(--hj-ink-muted)' }}>
+            No active brands available. Create a brand in the Brands tab first.
+          </p>
         ) : (
           <form onSubmit={handleCreateCarePlan}>
-            <div style={fieldRowStyle}>
+            <div className="hj-grid-2">
               <div>
-                <label style={labelStyle}>Brand</label>
+                <label className="hj-label" htmlFor="plan-brand">
+                  Brand
+                </label>
                 <select
+                  id="plan-brand"
+                  className="hj-select"
                   value={brandId}
                   onChange={(e) => setBrandId(e.target.value)}
                   required
-                  style={inputStyle}
                 >
                   {brands.map((brand) => (
                     <option key={brand.id} value={brand.id}>
@@ -314,52 +386,61 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
               </div>
 
               <div>
-                <label style={labelStyle}>Duration (days)</label>
+                <label className="hj-label" htmlFor="plan-duration">
+                  Duration (days)
+                </label>
                 <input
+                  id="plan-duration"
+                  className="hj-input"
                   type="number"
                   min={1}
                   max={365}
                   value={durationDays}
                   onChange={(e) => setDurationDays(Number(e.target.value))}
                   required
-                  style={inputStyle}
                 />
               </div>
             </div>
 
-            <label style={labelStyle}>Plan Title</label>
+            <label className="hj-label" htmlFor="plan-title">
+              Plan Title
+            </label>
             <input
+              id="plan-title"
+              className="hj-input"
               type="text"
               placeholder="e.g. 30-Day Stress & Sleep Recovery"
               value={planTitle}
               onChange={(e) => setPlanTitle(e.target.value)}
               required
-              style={inputStyle}
             />
 
-            <label style={labelStyle}>Description (optional)</label>
+            <label className="hj-label" htmlFor="plan-desc">
+              Description (optional)
+            </label>
             <input
+              id="plan-desc"
+              className="hj-input"
               type="text"
               placeholder="Summary of care goals and routine structure"
               value={planDescription}
               onChange={(e) => setPlanDescription(e.target.value)}
-              style={inputStyle}
             />
 
             {suggestedTasksToCreate.length > 0 && (
-              <p style={{ fontSize: '12px', color: '#1d4ed8', marginTop: 0 }}>
-                Will also auto-add {suggestedTasksToCreate.length} suggested Day 1
-                routine tasks from the assessment recommendation.
+              <p className="success-message">
+                Will also auto-create {suggestedTasksToCreate.length} suggested
+                Day 1 routine tasks from the assessment recommendation.
               </p>
             )}
 
             {planError && <p className="error-message">{planError}</p>}
-            {planSuccess && <p style={successStyle}>{planSuccess}</p>}
+            {planSuccess && <p className="success-message">{planSuccess}</p>}
 
             <button
               type="submit"
               disabled={creatingPlan}
-              style={primaryButtonStyle}
+              className="hj-btn-primary"
             >
               {creatingPlan ? 'Assigning...' : 'Assign Care Plan'}
             </button>
@@ -367,91 +448,182 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
         )}
       </div>
 
-      <div style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>
-          Assessments ({customer.assessments.length})
+      <div className="hj-card">
+        <h3 className="hj-card-title">
+          Lifestyle Assessments ({customer.assessments.length})
         </h3>
 
         {customer.assessments.length === 0 ? (
-          <p>No assessments submitted.</p>
+          <p style={{ color: 'var(--hj-ink-muted)' }}>
+            No assessments submitted yet.
+          </p>
         ) : (
           customer.assessments.map((assessment) => (
-            <div key={assessment.id} style={itemStyle}>
-              <div style={planHeaderStyle}>
+            <div key={assessment.id} className="hj-subcard">
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
                 <div>
-                  <p style={{ margin: '0 0 4px' }}>
-                    <strong>Brand:</strong> {assessment.brand.name} ·{' '}
-                    <strong>Status:</strong> {assessment.status} ·{' '}
-                    <strong>Submitted:</strong>{' '}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <strong>{assessment.brand.name}</strong>
+                    <span className={severityBadgeClass(assessment.severity)}>
+                      Risk {assessment.score}/100 · {assessment.severity}
+                    </span>
+                    <span className="hj-badge hj-badge-info">
+                      {assessment.status}
+                    </span>
+                  </div>
+                  <p
+                    style={{
+                      margin: '6px 0 0',
+                      fontSize: '12px',
+                      color: 'var(--hj-ink-subtle)',
+                    }}
+                  >
+                    Submitted{' '}
                     {new Date(assessment.submittedAt).toLocaleDateString()}
                   </p>
-                  <p style={{ margin: '4px 0' }}>
-                    <strong>Risk Score:</strong> {assessment.score}/100 (
-                    {assessment.severity})
-                  </p>
-                  {assessment.rootCauses && assessment.rootCauses.length > 0 && (
-                    <p style={{ margin: '4px 0', color: '#475569' }}>
-                      <strong>Root Causes:</strong>{' '}
-                      {assessment.rootCauses.join(', ')}
-                    </p>
-                  )}
                 </div>
 
                 {assessment.recommendedPlan && (
                   <button
                     type="button"
                     onClick={() => applyRecommendedPlan(assessment)}
-                    style={secondaryButtonStyle}
+                    className="hj-btn-primary"
                   >
-                    Use Recommended Plan
+                    Use Recommended Plan →
                   </button>
                 )}
               </div>
 
+              <div className="progress-track" style={{ marginTop: '12px' }}>
+                <div
+                  className="progress-fill"
+                  style={{
+                    width: `${assessment.score}%`,
+                    background:
+                      assessment.severity === 'HIGH'
+                        ? '#e11d48'
+                        : assessment.severity === 'MODERATE'
+                          ? '#d97706'
+                          : '#16a34a',
+                  }}
+                />
+              </div>
+
+              {assessment.rootCauses && assessment.rootCauses.length > 0 && (
+                <div className="hj-chip-list">
+                  {assessment.rootCauses.map((cause) => (
+                    <span key={cause} className="hj-chip">
+                      {cause}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="hj-metrics-grid">
+                {Object.entries(assessment.answers).map(([key, value]) => (
+                  <div key={key} className="hj-metric-tile">
+                    <span>{formatAnswerLabel(key)}</span>
+                    <strong>{formatAnswerValue(key, value)}</strong>
+                  </div>
+                ))}
+              </div>
+
               {assessment.recommendedPlan && (
-                <div style={nestedFormStyle}>
-                  <p style={{ margin: '0 0 4px' }}>
-                    <strong>Recommended Plan:</strong>{' '}
+                <div className="hj-recommend-box">
+                  <p style={{ margin: '0 0 4px', fontSize: '13px' }}>
+                    <strong>Recommended Template:</strong>{' '}
                     {assessment.recommendedPlan.title} (
                     {assessment.recommendedPlan.durationDays} days)
                   </p>
-                  <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      color: 'var(--hj-ink-muted)',
+                      fontSize: '12px',
+                    }}
+                  >
                     {assessment.recommendedPlan.rationale}
                   </p>
                 </div>
               )}
-
-              <p style={{ marginBottom: '6px' }}>
-                <strong>Answers:</strong>
-              </p>
-              <pre style={{ whiteSpace: 'pre-wrap' }}>
-                {JSON.stringify(assessment.answers, null, 2)}
-              </pre>
             </div>
           ))
         )}
       </div>
 
-      <div style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>
-          Care Plans ({customer.carePlans.length})
+      <div className="hj-card">
+        <h3 className="hj-card-title">
+          Care Plans &amp; Daily Routines ({customer.carePlans.length})
         </h3>
 
         {customer.carePlans.length === 0 ? (
-          <p>No care plans assigned.</p>
+          <p style={{ color: 'var(--hj-ink-muted)' }}>
+            No care plans assigned yet.
+          </p>
         ) : (
           customer.carePlans.map((plan) => (
-            <div key={plan.id} style={itemStyle}>
-              <div style={planHeaderStyle}>
+            <div key={plan.id} className="hj-subcard">
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
                 <div>
-                  <h4 style={{ margin: '0 0 6px' }}>{plan.title}</h4>
-                  <p style={{ margin: '2px 0' }}>
-                    <strong>Brand:</strong> {plan.brand.name} ·{' '}
-                    <strong>Status:</strong> {plan.status} ·{' '}
-                    <strong>Duration:</strong> {plan.durationDays} days
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <h4 style={{ margin: 0, fontSize: '16px' }}>{plan.title}</h4>
+                    <span
+                      className={
+                        plan.status === 'ACTIVE'
+                          ? 'hj-badge hj-badge-success'
+                          : 'hj-badge hj-badge-info'
+                      }
+                    >
+                      {plan.status}
+                    </span>
+                  </div>
+                  <p
+                    style={{
+                      margin: '5px 0 0',
+                      fontSize: '13px',
+                      color: 'var(--hj-ink-muted)',
+                    }}
+                  >
+                    {plan.brand.name} · {plan.durationDays}-day duration
                   </p>
                   {plan.description && (
-                    <p style={{ margin: '4px 0', color: '#64748b' }}>
+                    <p
+                      style={{
+                        margin: '6px 0 0',
+                        fontSize: '13px',
+                        color: 'var(--hj-ink-muted)',
+                      }}
+                    >
                       {plan.description}
                     </p>
                   )}
@@ -465,7 +637,7 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                         ? setActivePlanFormId(null)
                         : openTaskForm(plan.id)
                     }
-                    style={secondaryButtonStyle}
+                    className="hj-btn-secondary"
                   >
                     {activePlanFormId === plan.id
                       ? 'Cancel'
@@ -477,26 +649,28 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
               {activePlanFormId === plan.id && (
                 <form
                   onSubmit={(e) => handleCreateTask(e, plan.id)}
-                  style={nestedFormStyle}
+                  className="hj-card"
+                  style={{ marginTop: '14px', padding: '16px' }}
                 >
-                  <div style={fieldRowStyle}>
+                  <div className="hj-grid-3">
                     <div>
-                      <label style={labelStyle}>Task Title</label>
+                      <label className="hj-label">Task Title</label>
                       <input
+                        className="hj-input"
                         type="text"
                         placeholder="e.g. Morning Hydration"
                         value={taskTitle}
                         onChange={(e) => setTaskTitle(e.target.value)}
                         required
-                        style={inputStyle}
                       />
                     </div>
 
                     <div>
-                      <label style={labelStyle}>
+                      <label className="hj-label">
                         Day Number (1–{plan.durationDays})
                       </label>
                       <input
+                        className="hj-input"
                         type="number"
                         min={1}
                         max={plan.durationDays}
@@ -505,13 +679,13 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                           setTaskDayNumber(Number(e.target.value))
                         }
                         required
-                        style={inputStyle}
                       />
                     </div>
 
                     <div>
-                      <label style={labelStyle}>Time of Day</label>
+                      <label className="hj-label">Time of Day</label>
                       <select
+                        className="hj-select"
                         value={taskTimeOfDay}
                         onChange={(e) =>
                           setTaskTimeOfDay(
@@ -521,7 +695,6 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                               | 'EVENING',
                           )
                         }
-                        style={inputStyle}
                       >
                         <option value="MORNING">MORNING</option>
                         <option value="AFTERNOON">AFTERNOON</option>
@@ -530,13 +703,13 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                     </div>
                   </div>
 
-                  <label style={labelStyle}>Description (optional)</label>
+                  <label className="hj-label">Description (optional)</label>
                   <input
+                    className="hj-input"
                     type="text"
                     placeholder="Instructions for the customer"
                     value={taskDescription}
                     onChange={(e) => setTaskDescription(e.target.value)}
-                    style={inputStyle}
                   />
 
                   {taskError && <p className="error-message">{taskError}</p>}
@@ -544,40 +717,100 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                   <button
                     type="submit"
                     disabled={creatingTask}
-                    style={primaryButtonStyle}
+                    className="hj-btn-primary"
                   >
-                    {creatingTask ? 'Adding...' : 'Save Routine Task'}
+                    {creatingTask ? 'Saving...' : 'Save Routine Task'}
                   </button>
                 </form>
               )}
 
-              <p style={{ marginTop: '14px' }}>
-                <strong>Routine Tasks ({plan.routineTasks.length}):</strong>
+              <p
+                style={{
+                  marginTop: '14px',
+                  marginBottom: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: 'var(--hj-ink-muted)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.5px',
+                }}
+              >
+                Routine Tasks ({plan.routineTasks.length})
               </p>
 
               {plan.routineTasks.length === 0 ? (
-                <p style={{ color: '#64748b' }}>No routine tasks added yet.</p>
+                <p style={{ color: 'var(--hj-ink-muted)', fontSize: '13px' }}>
+                  No routine tasks added yet.
+                </p>
               ) : (
-                plan.routineTasks.map((task) => (
-                  <div key={task.id} style={itemStyle}>
-                    <p style={{ margin: '0 0 4px' }}>
-                      <strong>{task.title}</strong>
-                    </p>
-                    {task.description && (
-                      <p style={{ margin: '0 0 4px', color: '#64748b' }}>
-                        {task.description}
-                      </p>
-                    )}
-                    <p style={{ margin: 0 }}>
-                      Day {task.dayNumber} · {task.timeOfDay} · Completions:{' '}
-                      {
-                        task.completions.filter(
-                          (completion) => completion.isCompleted,
-                        ).length
-                      }
-                    </p>
-                  </div>
-                ))
+                plan.routineTasks.map((task) => {
+                  const completedCount = task.completions.filter(
+                    (completion) => completion.isCompleted,
+                  ).length;
+
+                  return (
+                    <div
+                      key={task.id}
+                      className="hj-metric-tile"
+                      style={{
+                        marginTop: '8px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '12px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span className={timeOfDayBadgeClass(task.timeOfDay)}>
+                            {task.timeOfDay}
+                          </span>
+                          <strong style={{ display: 'inline', marginTop: 0 }}>
+                            {task.title}
+                          </strong>
+                        </div>
+                        {task.description && (
+                          <p
+                            style={{
+                              margin: '4px 0 0',
+                              fontSize: '12px',
+                              color: 'var(--hj-ink-muted)',
+                            }}
+                          >
+                            {task.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                        }}
+                      >
+                        <span className="hj-chip">Day {task.dayNumber}</span>
+                        <span
+                          className={
+                            completedCount > 0
+                              ? 'hj-badge hj-badge-success'
+                              : 'hj-badge hj-badge-warn'
+                          }
+                        >
+                          {completedCount} completed
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           ))
@@ -586,85 +819,5 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
     </section>
   );
 }
-
-const cardStyle: React.CSSProperties = {
-  background: 'white',
-  padding: '24px',
-  borderRadius: '14px',
-  marginTop: '20px',
-  border: '1px solid #e5eaf1',
-};
-
-const itemStyle: React.CSSProperties = {
-  padding: '12px',
-  marginTop: '12px',
-  border: '1px solid #e5eaf1',
-  borderRadius: '8px',
-};
-
-const planHeaderStyle: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'flex-start',
-  gap: '12px',
-  flexWrap: 'wrap',
-};
-
-const nestedFormStyle: React.CSSProperties = {
-  marginTop: '14px',
-  padding: '14px',
-  background: '#f8fafc',
-  border: '1px solid #e2e8f0',
-  borderRadius: '10px',
-};
-
-const fieldRowStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-  gap: '12px',
-};
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '12px',
-  fontWeight: 600,
-  color: '#475569',
-  marginBottom: '6px',
-};
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '9px 11px',
-  marginBottom: '12px',
-  border: '1px solid #dbe2ea',
-  borderRadius: '8px',
-  background: 'white',
-};
-
-const primaryButtonStyle: React.CSSProperties = {
-  padding: '9px 16px',
-  border: 'none',
-  borderRadius: '8px',
-  background: '#2563eb',
-  color: 'white',
-  fontWeight: 600,
-};
-
-const secondaryButtonStyle: React.CSSProperties = {
-  padding: '8px 14px',
-  border: '1px solid #dbe2ea',
-  borderRadius: '8px',
-  background: 'white',
-  color: '#334155',
-  fontWeight: 600,
-};
-
-const successStyle: React.CSSProperties = {
-  padding: '10px 14px',
-  color: '#15803d',
-  background: '#f0fdf4',
-  border: '1px solid #bbf7d0',
-  borderRadius: '8px',
-};
 
 export default CustomerDetails;

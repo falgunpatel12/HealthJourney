@@ -1,8 +1,18 @@
-
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Login from './components/Login';
 import Customers from './components/Customers';
 import Brands from './components/Brands';
+import {
+  ActivityIcon,
+  BrandsIcon,
+  CheckCircleIcon,
+  ClipboardIcon,
+  DashboardIcon,
+  HeartPlanIcon,
+  LeafBrandIcon,
+  LogoutIcon,
+  UsersIcon,
+} from './components/Icons';
 import api from './services/api';
 import './App.css';
 
@@ -48,7 +58,9 @@ function App() {
       setError('');
 
       try {
-        const response = await api.get('/analytics/admin-dashboard');
+        const response = await api.get<DashboardStats>(
+          '/analytics/admin-dashboard',
+        );
         setStats(response.data);
       } catch {
         setError('Unable to load dashboard. Please sign in again.');
@@ -59,8 +71,8 @@ function App() {
       }
     };
 
-    fetchDashboard();
-  }, [isLoggedIn]);
+    void fetchDashboard();
+  }, [isLoggedIn, activePage]);
 
   const handleLogout = () => {
     localStorage.removeItem('adminToken');
@@ -77,7 +89,9 @@ function App() {
     <div className="app-layout">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <div className="brand-icon">H</div>
+          <div className="brand-icon">
+            <LeafBrandIcon size={20} />
+          </div>
           <div>
             <h2>HealthJourney</h2>
             <span>CARE MANAGEMENT</span>
@@ -91,7 +105,7 @@ function App() {
             className={`sidebar-link ${activePage === 'dashboard' ? 'active' : ''}`}
             onClick={() => setActivePage('dashboard')}
           >
-            <span className="nav-icon">▦</span>
+            <DashboardIcon />
             Dashboard
           </button>
 
@@ -99,7 +113,7 @@ function App() {
             className={`sidebar-link ${activePage === 'customers' ? 'active' : ''}`}
             onClick={() => setActivePage('customers')}
           >
-            <span className="nav-icon">♙</span>
+            <UsersIcon />
             Customers
           </button>
 
@@ -107,7 +121,7 @@ function App() {
             className={`sidebar-link ${activePage === 'brands' ? 'active' : ''}`}
             onClick={() => setActivePage('brands')}
           >
-            <span className="nav-icon">◈</span>
+            <BrandsIcon />
             Brands
           </button>
         </nav>
@@ -117,13 +131,13 @@ function App() {
             <div className="admin-avatar">A</div>
             <div className="admin-profile-info">
               <strong>Administrator</strong>
-              <span>Platform Admin</span>
+              <span>Care Operations</span>
             </div>
           </div>
 
           <button className="sidebar-logout" onClick={handleLogout}>
-            <span>↪</span>
-            Logout
+            <LogoutIcon />
+            Sign Out
           </button>
         </div>
       </aside>
@@ -131,7 +145,7 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div>
-            <p className="topbar-label">HEALTHJOURNEY / ADMIN</p>
+            <p className="topbar-label">HEALTHJOURNEY / CARE CONSOLE</p>
             <h1>
               {activePage === 'dashboard'
                 ? 'Dashboard Overview'
@@ -141,23 +155,46 @@ function App() {
             </h1>
           </div>
 
-          <div className="topbar-status">
-            <span className="status-dot"></span>
-            System Connected
+          <div className="topbar-actions">
+            <div className="topbar-status">
+              <span className="status-dot" />
+              API Connected
+            </div>
+
+            <button className="mobile-logout-btn" onClick={handleLogout}>
+              <LogoutIcon />
+              Sign Out
+            </button>
           </div>
         </header>
 
         {activePage === 'dashboard' && (
           <div className="page-content">
-            <section className="welcome-section">
-              <h2>Welcome back, Administrator 👋</h2>
-              <p>
-                Here's what's happening across your healthcare platform.
-              </p>
+            <section className="hero-banner">
+              <div>
+                <h2>Personalized Care Operations</h2>
+                <p>
+                  Review customer lifestyle assessments, assign tailored care
+                  plans, and track daily routine adherence in real time.
+                </p>
+              </div>
+              <div className="hero-actions">
+                <button
+                  className="hero-btn-primary"
+                  onClick={() => setActivePage('customers')}
+                >
+                  Review Customers →
+                </button>
+                <button
+                  className="hero-btn-ghost"
+                  onClick={() => setActivePage('brands')}
+                >
+                  Manage Brands
+                </button>
+              </div>
             </section>
 
-            {loading && <p>Loading dashboard statistics...</p>}
-
+            {loading && !stats && <p>Loading dashboard statistics...</p>}
             {error && <p className="error-message">{error}</p>}
 
             {stats && (
@@ -166,55 +203,66 @@ function App() {
                   <StatCard
                     title="Total Customers"
                     value={stats.totalCustomers}
-                    description="Registered customers"
-                    icon="♙"
+                    description="Registered care-journey profiles"
+                    icon={<UsersIcon />}
                   />
 
                   <StatCard
                     title="Active Care Plans"
                     value={stats.activeCarePlans}
-                    description="Currently active plans"
-                    icon="♡"
+                    description="Currently ongoing programs"
+                    icon={<HeartPlanIcon />}
                   />
 
                   <StatCard
                     title="Submitted Assessments"
                     value={stats.submittedAssessments}
-                    description="Completed assessments"
-                    icon="▤"
+                    description="Scored root-cause evaluations"
+                    icon={<ClipboardIcon />}
                   />
 
                   <StatCard
                     title="Active Routine Tasks"
                     value={stats.activeRoutineTasks}
-                    description="Assigned routine tasks"
-                    icon="✓"
+                    description="Scheduled across active plans"
+                    icon={<CheckCircleIcon />}
                   />
 
                   <StatCard
-                    title="Completed Routine Records"
+                    title="Tasks With Completions"
                     value={stats.completedRoutineTasks}
-                    description="Recorded completions"
-                    icon="◷"
+                    description="Active tasks logged by customers"
+                    icon={<ActivityIcon />}
                   />
 
                   <StatCard
                     title="Routine Completion Rate"
                     value={`${stats.routineCompletionRate}%`}
-                    description="Platform completion metric"
-                    icon="%"
+                    description="Overall active task adherence"
+                    icon={<LeafBrandIcon size={18} />}
                   />
                 </section>
 
-                <section className="dashboard-info">
-                  <div>
-                    <h3>Platform Summary</h3>
-                    <p>
-                      Your dashboard is connected to the HealthJourney
-                      backend and displaying live database metrics.
-                    </p>
+                <section className="adherence-panel">
+                  <div className="adherence-panel-header">
+                    <div>
+                      <h3>Platform Routine Adherence</h3>
+                      <p>
+                        {stats.completedRoutineTasks} of{' '}
+                        {stats.activeRoutineTasks} active routine tasks have
+                        recorded completions.
+                      </p>
+                    </div>
+                    <span className="hj-badge hj-badge-success">
+                      {stats.routineCompletionRate}% ADHERENCE
+                    </span>
                   </div>
-                  <span className="summary-indicator">LIVE DATA</span>
+                  <div className="progress-track">
+                    <div
+                      className="progress-fill"
+                      style={{ width: `${stats.routineCompletionRate}%` }}
+                    />
+                  </div>
                 </section>
               </>
             )}
@@ -241,7 +289,7 @@ interface StatCardProps {
   title: string;
   value: string | number;
   description: string;
-  icon: string;
+  icon: ReactNode;
 }
 
 function StatCard({ title, value, description, icon }: StatCardProps) {
