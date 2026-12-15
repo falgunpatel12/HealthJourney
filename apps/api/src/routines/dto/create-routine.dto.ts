@@ -1,6 +1,8 @@
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { TimeOfDay } from '@prisma/client';
 import {
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -9,7 +11,6 @@ import {
   MaxLength,
   Min,
   Max,
-  IsIn,
 } from 'class-validator';
 
 export class CreateRoutineDto {
@@ -39,11 +40,10 @@ export class CreateRoutineDto {
   dayNumber: number;
 
   @ApiPropertyOptional({
-    enum: ['MORNING', 'AFTERNOON', 'EVENING'],
-    default: 'MORNING',
+    enum: TimeOfDay,
+    default: TimeOfDay.MORNING,
   })
   @IsOptional()
-  @IsString()
-  @IsIn(['MORNING', 'AFTERNOON', 'EVENING'])
-  timeOfDay?: string;
+  @IsEnum(TimeOfDay)
+  timeOfDay?: TimeOfDay;
 }

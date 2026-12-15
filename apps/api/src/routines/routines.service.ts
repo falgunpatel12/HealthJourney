@@ -6,6 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 
+import { TimeOfDay } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRoutineDto } from './dto/create-routine.dto';
 import {
@@ -49,7 +50,7 @@ export class RoutinesService {
         title: data.title,
         description: data.description,
         dayNumber: data.dayNumber,
-        timeOfDay: data.timeOfDay ?? 'MORNING',
+        timeOfDay: data.timeOfDay ?? TimeOfDay.MORNING,
       },
     });
   }
