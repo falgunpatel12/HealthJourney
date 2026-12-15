@@ -12,17 +12,8 @@ import { BrandsModule } from './brands/brands.module';
 import { AssessmentsModule } from './assessments/assessments.module';
 import { CarePlansModule } from './care-plans/care-plans.module';
 import { AnalyticsModule } from './analytics/analytics.module';
-
-function validateEnv(config: Record<string, unknown>) {
-  const required = ['DATABASE_URL', 'JWT_SECRET'] as const;
-  for (const key of required) {
-    const val = config[key];
-    if (typeof val !== 'string' || val.trim().length === 0) {
-      throw new Error(`Missing required environment variable: ${key}`);
-    }
-  }
-  return config;
-}
+import { AssistantModule } from './assistant/assistant.module';
+import { validateEnv } from './common/config/env.validation';
 
 @Module({
   imports: [
@@ -44,6 +35,7 @@ function validateEnv(config: Record<string, unknown>) {
     CarePlansModule,
     RoutinesModule,
     AnalyticsModule,
+    AssistantModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,3 +1,4 @@
+
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { randomBytes, scrypt as scryptCallback } from 'crypto';
@@ -13,52 +14,74 @@ async function hashPassword(password: string): Promise<string> {
 }
 
 async function main() {
-  const adminEmail =
-    process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase() ||
-    'admin@healthjourney.com';
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@12345';
+  // Demo seed data must never be created in production.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Demo seed cannot run in production.');
+  }
 
-  const customerEmail =
-    process.env.SEED_CUSTOMER_EMAIL?.trim().toLowerCase() ||
-    'customer@healthjourney.com';
-  const customerPassword =
-    process.env.SEED_CUSTOMER_PASSWORD || 'Customer@12345';
+  const adminEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+
+  const customerEmail = process.env.SEED_CUSTOMER_EMAIL?.trim().toLowerCase();
+  const customerPassword = process.env.SEED_CUSTOMER_PASSWORD;
+
+  if (!adminEmail || !adminPassword || !customerEmail || !customerPassword) {
+    throw new Error(
+      'Seed credentials are required. Set SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_CUSTOMER_EMAIL and SEED_CUSTOMER_PASSWORD.',
+    );
+  }
+
+  if (adminPassword.length < 12 || customerPassword.length < 12) {
+    throw new Error('Seed passwords must contain at least 12 characters.');
+  }
+
+  if (adminEmail === customerEmail) {
+    throw new Error('Admin and customer emails must be different.');
+  }
 
   const [adminPasswordHash, customerPasswordHash] = await Promise.all([
     hashPassword(adminPassword),
     hashPassword(customerPassword),
   ]);
 
-  const admin = await prisma.user.upsert({
+  // Never silently promote an existing account to admin.
+  let admin = await prisma.user.findUnique({
     where: { email: adminEmail },
-    update: {
-      role: 'ADMIN',
-      ...(process.env.SEED_ADMIN_PASSWORD
-        ? { password: adminPasswordHash }
-        : {}),
-    },
-    create: {
-      name: 'Platform Admin',
-      email: adminEmail,
-      password: adminPasswordHash,
-      role: 'ADMIN',
-    },
   });
 
-  const customer = await prisma.user.upsert({
+  if (admin && admin.role !== 'ADMIN') {
+    throw new Error('The configured admin email belongs to a non-admin account.');
+  }
+
+  if (!admin) {
+    admin = await prisma.user.create({
+      data: {
+        name: 'Platform Admin',
+        email: adminEmail,
+        password: adminPasswordHash,
+        role: 'ADMIN',
+      },
+    });
+  }
+
+  let customer = await prisma.user.findUnique({
     where: { email: customerEmail },
-    update: {
-      ...(process.env.SEED_CUSTOMER_PASSWORD
-        ? { password: customerPasswordHash }
-        : {}),
-    },
-    create: {
-      name: 'Aarav Sharma',
-      email: customerEmail,
-      password: customerPasswordHash,
-      role: 'CUSTOMER',
-    },
   });
+
+  if (customer && customer.role !== 'CUSTOMER') {
+    throw new Error('The configured customer email belongs to a non-customer account.');
+  }
+
+  if (!customer) {
+    customer = await prisma.user.create({
+      data: {
+        name: 'Aarav Sharma',
+        email: customerEmail,
+        password: customerPasswordHash,
+        role: 'CUSTOMER',
+      },
+    });
+  }
 
   const brand = await prisma.brand.upsert({
     where: { slug: 'vitality-care' },

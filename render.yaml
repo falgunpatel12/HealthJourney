@@ -1,8 +1,10 @@
+
 services:
   - type: web
     name: healthjourney-api
     runtime: node
     plan: free
+    healthCheckPath: /health
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build
     startCommand: pnpm --filter api exec prisma migrate deploy && pnpm --filter api start:prod
     envVars:

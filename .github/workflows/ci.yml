@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -27,18 +28,22 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/healthjourney_test?schema=public
-      JWT_SECRET: ci-test-jwt-secret-key
+      JWT_SECRET: ci-only-test-secret-key-at-least-32-characters-long
       PORT: 3000
+      SEED_ADMIN_EMAIL: admin-ci@healthjourney.test
+      SEED_ADMIN_PASSWORD: ci-only-admin-password-123
+      SEED_CUSTOMER_EMAIL: customer-ci@healthjourney.test
+      SEED_CUSTOMER_PASSWORD: ci-only-customer-password-123
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
