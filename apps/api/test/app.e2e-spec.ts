@@ -173,16 +173,31 @@ describe('HealthJourney API (e2e)', () => {
       .expect(201);
     routineTaskId = (routineRes.body as { id: string }).id;
 
-    // 6. Customer submits assessment
+    // 6. Customer submits structured assessment & receives score + recommended plan
     const assessmentRes = await request(app.getHttpServer())
       .post('/assessments')
       .set('Authorization', `Bearer ${customerToken}`)
       .send({
         brandId,
-        answers: { sleepHours: 7, goal: 'consistency' },
+        answers: {
+          sleepHours: 6,
+          stressLevel: 'high',
+          hairFallStage: 'moderate',
+          dietQuality: 'irregular',
+          scalpCondition: 'dandruff',
+        },
       })
       .expect(201);
-    assessmentId = (assessmentRes.body as { id: string }).id;
+    const createdAssessment = assessmentRes.body as {
+      id: string;
+      score: number;
+      severity: string;
+      recommendedPlan: { title: string; durationDays: number };
+    };
+    assessmentId = createdAssessment.id;
+    expect(createdAssessment.score).toBe(72);
+    expect(createdAssessment.severity).toBe('HIGH');
+    expect(createdAssessment.recommendedPlan.durationDays).toBe(45);
 
     // 7. Customer fetches today's routine and completes it twice (idempotent)
     const routinesListRes = await request(app.getHttpServer())

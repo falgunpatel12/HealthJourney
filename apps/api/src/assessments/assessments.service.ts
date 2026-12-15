@@ -5,19 +5,16 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateAssessmentDto } from './dto/create-assessment.dto';
+import { scoreAssessment } from './assessment-scoring';
 
 @Injectable()
 export class AssessmentsService {
   constructor(private prisma: PrismaService) {}
 
-  async create(
-    userId: string,
-    data: {
-      brandId: string;
-      answers: Record<string, any>;
-    },
-  ) {
+  async create(userId: string, data: CreateAssessmentDto) {
     const brand = await this.prisma.brand.findFirst({
       where: {
         id: data.brandId,
@@ -29,11 +26,26 @@ export class AssessmentsService {
       throw new NotFoundException('Active brand not found');
     }
 
+    const scoring = scoreAssessment(data.answers);
+
     return this.prisma.assessment.create({
       data: {
         userId,
         brandId: data.brandId,
-        answers: data.answers,
+        answers: data.answers as unknown as Prisma.InputJsonValue,
+        score: scoring.score,
+        severity: scoring.severity,
+        rootCauses: scoring.rootCauses as unknown as Prisma.InputJsonValue,
+        recommendedPlan:
+          scoring.recommendedPlan as unknown as Prisma.InputJsonValue,
+      },
+      include: {
+        brand: {
+          select: {
+            name: true,
+            slug: true,
+          },
+        },
       },
     });
   }

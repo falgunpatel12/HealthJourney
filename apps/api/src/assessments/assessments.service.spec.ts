@@ -14,6 +14,14 @@ describe('AssessmentsService', () => {
     },
   };
 
+  const validAnswers = {
+    sleepHours: 6,
+    stressLevel: 'high' as const,
+    hairFallStage: 'moderate' as const,
+    dietQuality: 'irregular' as const,
+    scalpCondition: 'dandruff' as const,
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
@@ -34,8 +42,36 @@ describe('AssessmentsService', () => {
     prismaMock.brand.findFirst.mockResolvedValue(null);
 
     await expect(
-      service.create('user-1', { brandId: 'brand-1', answers: { q1: 'a' } }),
+      service.create('user-1', { brandId: 'brand-1', answers: validAnswers }),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('scores answers and persists recommendedPlan on create', async () => {
+    prismaMock.brand.findFirst.mockResolvedValue({ id: 'brand-1', isActive: true });
+    prismaMock.assessment.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 'a-1',
+        ...data,
+      }),
+    );
+
+    const created = await service.create('user-1', {
+      brandId: 'brand-1',
+      answers: validAnswers,
+    });
+
+    expect(created.score).toBe(72);
+    expect(created.severity).toBe('HIGH');
+    expect(prismaMock.assessment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          brandId: 'brand-1',
+          score: 72,
+          severity: 'HIGH',
+        }),
+      }),
+    );
   });
 
   it('throws ForbiddenException when accessing another user assessment', async () => {

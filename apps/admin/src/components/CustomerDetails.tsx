@@ -13,6 +13,20 @@ interface Brand {
   slug: string;
 }
 
+interface RecommendedTaskTemplate {
+  title: string;
+  description: string;
+  dayNumber: number;
+  timeOfDay: 'MORNING' | 'AFTERNOON' | 'EVENING';
+}
+
+interface RecommendedPlanTemplate {
+  title: string;
+  durationDays: number;
+  rationale: string;
+  suggestedTasks: RecommendedTaskTemplate[];
+}
+
 interface Customer {
   id: string;
   name: string;
@@ -21,7 +35,12 @@ interface Customer {
   createdAt: string;
   assessments: {
     id: string;
+    brandId: string;
     answers: Record<string, unknown>;
+    score: number;
+    severity: 'LOW' | 'MODERATE' | 'HIGH';
+    rootCauses?: string[] | null;
+    recommendedPlan?: RecommendedPlanTemplate | null;
     status: string;
     submittedAt: string;
     brand: {
@@ -76,6 +95,9 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
   const [planTitle, setPlanTitle] = useState('');
   const [planDescription, setPlanDescription] = useState('');
   const [durationDays, setDurationDays] = useState(30);
+  const [suggestedTasksToCreate, setSuggestedTasksToCreate] = useState<
+    RecommendedTaskTemplate[]
+  >([]);
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [planError, setPlanError] = useState('');
   const [planSuccess, setPlanSuccess] = useState('');
@@ -135,6 +157,23 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
     };
   }, [customerId]);
 
+  const applyRecommendedPlan = (
+    assessment: Customer['assessments'][number],
+  ) => {
+    if (!assessment.recommendedPlan) return;
+    setBrandId(assessment.brandId);
+    setPlanTitle(assessment.recommendedPlan.title);
+    setPlanDescription(assessment.recommendedPlan.rationale);
+    setDurationDays(assessment.recommendedPlan.durationDays);
+    setSuggestedTasksToCreate(
+      assessment.recommendedPlan.suggestedTasks ?? [],
+    );
+    setPlanError('');
+    setPlanSuccess(
+      'Loaded recommended plan template below. Review and click Assign Care Plan.',
+    );
+  };
+
   const handleCreateCarePlan = async (event: FormEvent) => {
     event.preventDefault();
     if (!brandId) {
@@ -147,7 +186,7 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
     setCreatingPlan(true);
 
     try {
-      await api.post('/care-plans', {
+      const planRes = await api.post<{ id: string }>('/care-plans', {
         userId: customerId,
         brandId,
         title: planTitle.trim(),
@@ -155,10 +194,30 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
         durationDays: Number(durationDays),
       });
 
+      if (suggestedTasksToCreate.length > 0) {
+        await Promise.all(
+          suggestedTasksToCreate.map((task) =>
+            api.post('/routines', {
+              carePlanId: planRes.data.id,
+              title: task.title,
+              description: task.description,
+              dayNumber: task.dayNumber,
+              timeOfDay: task.timeOfDay,
+            }),
+          ),
+        );
+      }
+
+      const addedCount = suggestedTasksToCreate.length;
       setPlanTitle('');
       setPlanDescription('');
       setDurationDays(30);
-      setPlanSuccess('Care plan created and assigned.');
+      setSuggestedTasksToCreate([]);
+      setPlanSuccess(
+        addedCount > 0
+          ? `Care plan assigned with ${addedCount} suggested routine tasks.`
+          : 'Care plan created and assigned.',
+      );
       await refreshData();
     } catch (err) {
       setPlanError(getApiErrorMessage(err, 'Failed to create care plan.'));
@@ -287,6 +346,13 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
               style={inputStyle}
             />
 
+            {suggestedTasksToCreate.length > 0 && (
+              <p style={{ fontSize: '12px', color: '#1d4ed8', marginTop: 0 }}>
+                Will also auto-add {suggestedTasksToCreate.length} suggested Day 1
+                routine tasks from the assessment recommendation.
+              </p>
+            )}
+
             {planError && <p className="error-message">{planError}</p>}
             {planSuccess && <p style={successStyle}>{planSuccess}</p>}
 
@@ -311,13 +377,53 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
         ) : (
           customer.assessments.map((assessment) => (
             <div key={assessment.id} style={itemStyle}>
-              <p><strong>Brand:</strong> {assessment.brand.name}</p>
-              <p><strong>Status:</strong> {assessment.status}</p>
-              <p>
-                <strong>Submitted:</strong>{' '}
-                {new Date(assessment.submittedAt).toLocaleDateString()}
+              <div style={planHeaderStyle}>
+                <div>
+                  <p style={{ margin: '0 0 4px' }}>
+                    <strong>Brand:</strong> {assessment.brand.name} ·{' '}
+                    <strong>Status:</strong> {assessment.status} ·{' '}
+                    <strong>Submitted:</strong>{' '}
+                    {new Date(assessment.submittedAt).toLocaleDateString()}
+                  </p>
+                  <p style={{ margin: '4px 0' }}>
+                    <strong>Risk Score:</strong> {assessment.score}/100 (
+                    {assessment.severity})
+                  </p>
+                  {assessment.rootCauses && assessment.rootCauses.length > 0 && (
+                    <p style={{ margin: '4px 0', color: '#475569' }}>
+                      <strong>Root Causes:</strong>{' '}
+                      {assessment.rootCauses.join(', ')}
+                    </p>
+                  )}
+                </div>
+
+                {assessment.recommendedPlan && (
+                  <button
+                    type="button"
+                    onClick={() => applyRecommendedPlan(assessment)}
+                    style={secondaryButtonStyle}
+                  >
+                    Use Recommended Plan
+                  </button>
+                )}
+              </div>
+
+              {assessment.recommendedPlan && (
+                <div style={nestedFormStyle}>
+                  <p style={{ margin: '0 0 4px' }}>
+                    <strong>Recommended Plan:</strong>{' '}
+                    {assessment.recommendedPlan.title} (
+                    {assessment.recommendedPlan.durationDays} days)
+                  </p>
+                  <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>
+                    {assessment.recommendedPlan.rationale}
+                  </p>
+                </div>
+              )}
+
+              <p style={{ marginBottom: '6px' }}>
+                <strong>Answers:</strong>
               </p>
-              <p><strong>Answers:</strong></p>
               <pre style={{ whiteSpace: 'pre-wrap' }}>
                 {JSON.stringify(assessment.answers, null, 2)}
               </pre>

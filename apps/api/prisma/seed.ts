@@ -75,16 +75,58 @@ async function main() {
     where: { userId: customer.id, brandId: brand.id },
   });
 
+  const assessmentAnswers = {
+    sleepHours: 6,
+    stressLevel: 'moderate' as const,
+    hairFallStage: 'moderate' as const,
+    dietQuality: 'irregular' as const,
+    scalpCondition: 'dandruff' as const,
+    notes: 'Noticeable thinning near crown and irregular sleep schedule.',
+  };
+
   if (!existingAssessment) {
     await prisma.assessment.create({
       data: {
         userId: customer.id,
         brandId: brand.id,
         status: 'SUBMITTED',
-        answers: {
-          sleepHours: 6,
-          stressLevel: 'moderate',
-          primaryGoal: 'energy-and-sleep',
+        answers: assessmentAnswers,
+        score: 47,
+        severity: 'MODERATE',
+        rootCauses: [
+          'Suboptimal Sleep',
+          'Moderate Stress',
+          'Progressive Hair Thinning',
+          'Irregular Nutrition',
+          'Scalp Dandruff & Buildup',
+        ],
+        recommendedPlan: {
+          title: '30-Day Nutritional & Scalp Balance Program',
+          durationDays: 30,
+          rationale:
+            'Structured 30-day plan addressing Suboptimal Sleep, Moderate Stress, Progressive Hair Thinning, Irregular Nutrition, Scalp Dandruff & Buildup.',
+          suggestedTasks: [
+            {
+              title: 'Morning Protein & Micronutrient Mix',
+              description:
+                'Take a protein-rich breakfast with iron and biotin-supporting foods.',
+              dayNumber: 1,
+              timeOfDay: 'MORNING',
+            },
+            {
+              title: 'Afternoon Stress Reset Breathwork',
+              description: '10 minutes of box breathing or a screen-free walk.',
+              dayNumber: 1,
+              timeOfDay: 'AFTERNOON',
+            },
+            {
+              title: 'Evening Scalp Care & Sleep Wind-Down',
+              description:
+                'Apply evening scalp serum and disconnect screens 45 minutes before bed.',
+              dayNumber: 1,
+              timeOfDay: 'EVENING',
+            },
+          ],
         },
       },
     });
