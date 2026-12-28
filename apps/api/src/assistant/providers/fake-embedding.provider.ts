@@ -4,9 +4,53 @@ import type {
   EmbeddingProvider,
 } from './embedding-provider.interface';
 
+const STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'are',
+  'but',
+  'not',
+  'you',
+  'all',
+  'can',
+  'who',
+  'what',
+  'how',
+  'does',
+  'did',
+  'won',
+  'with',
+  'this',
+  'that',
+  'from',
+  'have',
+  'has',
+  'was',
+  'were',
+  'been',
+  'will',
+  'would',
+  'could',
+  'should',
+  'about',
+  'into',
+  'more',
+  'less',
+  'than',
+  'then',
+  'just',
+  'your',
+  'our',
+  'their',
+  'its',
+  'too',
+  'very',
+]);
+
 /**
  * Deterministic token-hashed embedding provider for offline tests and local CI.
- * Related texts sharing keywords produce higher cosine similarity without network calls.
+ * Related texts sharing domain keywords produce higher cosine similarity without network calls.
  */
 @Injectable()
 export class FakeEmbeddingProvider implements EmbeddingProvider {
@@ -36,7 +80,7 @@ export class FakeEmbeddingProvider implements EmbeddingProvider {
       .toLowerCase()
       .replace(/[^a-z0-9\s]/g, ' ')
       .split(/\s+/)
-      .filter((token) => token.length > 1);
+      .filter((token) => token.length > 2 && !STOP_WORDS.has(token));
 
     if (tokens.length === 0) {
       vector[0] = 1;

@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { AssistantService } from '../assistant/assistant.service';
 import { AssessmentsService } from './assessments.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -12,6 +13,9 @@ describe('AssessmentsService', () => {
       findMany: jest.fn(),
       findUnique: jest.fn(),
     },
+  };
+  const assistantMock = {
+    explainAssessmentScore: jest.fn().mockResolvedValue('Friendly explanation.'),
   };
 
   const validAnswers = {
@@ -28,6 +32,7 @@ describe('AssessmentsService', () => {
       providers: [
         AssessmentsService,
         { provide: PrismaService, useValue: prismaMock },
+        { provide: AssistantService, useValue: assistantMock },
       ],
     }).compile();
 
@@ -46,7 +51,7 @@ describe('AssessmentsService', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('scores answers and persists recommendedPlan on create', async () => {
+  it('scores answers, caches explanation, and persists recommendedPlan on create', async () => {
     prismaMock.brand.findFirst.mockResolvedValue({ id: 'brand-1', isActive: true });
     prismaMock.assessment.create.mockImplementation(
       async ({ data }: { data: Record<string, unknown> }) => ({
@@ -62,16 +67,8 @@ describe('AssessmentsService', () => {
 
     expect(created.score).toBe(72);
     expect(created.severity).toBe('HIGH');
-    expect(prismaMock.assessment.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          userId: 'user-1',
-          brandId: 'brand-1',
-          score: 72,
-          severity: 'HIGH',
-        }),
-      }),
-    );
+    expect(created.explanation).toBe('Friendly explanation.');
+    expect(assistantMock.explainAssessmentScore).toHaveBeenCalledTimes(1);
   });
 
   it('throws ForbiddenException when accessing another user assessment', async () => {

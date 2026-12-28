@@ -1,6 +1,5 @@
-
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TimeOfDay } from '@prisma/client';
+import { RoutineRecurrence, TimeOfDay } from '@prisma/client';
 import {
   IsEnum,
   IsInt,
@@ -33,11 +32,36 @@ export class CreateRoutineDto {
   @MaxLength(500)
   description?: string;
 
-  @ApiProperty({ example: 1, minimum: 1, maximum: 365 })
+  @ApiProperty({
+    example: 1,
+    minimum: 1,
+    maximum: 365,
+    description: '1-based start day within the care plan.',
+  })
   @IsInt()
   @Min(1)
   @Max(365)
   dayNumber: number;
+
+  @ApiPropertyOptional({
+    example: 30,
+    minimum: 1,
+    maximum: 365,
+    description: 'Optional last day for recurring tasks (defaults to plan duration).',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  endDay?: number;
+
+  @ApiPropertyOptional({
+    enum: RoutineRecurrence,
+    default: RoutineRecurrence.DAILY,
+  })
+  @IsOptional()
+  @IsEnum(RoutineRecurrence)
+  recurrence?: RoutineRecurrence;
 
   @ApiPropertyOptional({
     enum: TimeOfDay,

@@ -4,6 +4,7 @@ import { RoutinesController } from './routines.controller';
 
 @Module({
   providers: [RoutinesService],
-  controllers: [RoutinesController]
+  controllers: [RoutinesController],
+  exports: [RoutinesService],
 })
 export class RoutinesModule {}

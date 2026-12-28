@@ -12,11 +12,22 @@ describe('CarePlansService', () => {
       create: jest.fn(),
       findMany: jest.fn(),
       findUnique: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      delete: jest.fn(),
     },
+    routineTask: { createMany: jest.fn(), deleteMany: jest.fn() },
+    routineCompletion: { deleteMany: jest.fn() },
+    $transaction: jest.fn(),
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    prismaMock.carePlan.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.$transaction.mockImplementation(
+      async (cb: (tx: typeof prismaMock) => Promise<unknown>) => cb(prismaMock),
+    );
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CarePlansService,
@@ -60,5 +71,31 @@ describe('CarePlansService', () => {
         title: 'Plan',
       }),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('creates care plan and initial tasks inside a single transaction', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'cust-1',
+      role: 'CUSTOMER',
+    });
+    prismaMock.brand.findFirst.mockResolvedValue({ id: 'brand-1', isActive: true });
+    prismaMock.carePlan.create.mockResolvedValue({ id: 'plan-1' });
+    prismaMock.carePlan.findUnique.mockResolvedValue({
+      id: 'plan-1',
+      title: 'Atomic Plan',
+      routineTasks: [{ id: 't1', title: 'Morning Hydration' }],
+    });
+
+    const result = await service.create({
+      userId: 'cust-1',
+      brandId: 'brand-1',
+      title: 'Atomic Plan',
+      durationDays: 30,
+      tasks: [{ title: 'Morning Hydration', dayNumber: 1 }],
+    });
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    expect(prismaMock.routineTask.createMany).toHaveBeenCalledTimes(1);
+    expect(result?.id).toBe('plan-1');
   });
 });

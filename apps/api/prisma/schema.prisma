@@ -36,6 +36,12 @@ enum TimeOfDay {
   EVENING
 }
 
+enum RoutineRecurrence {
+  ONCE
+  DAILY
+  WEEKLY
+}
+
 model User {
   id                  String               @id @default(uuid())
   name                String
@@ -70,6 +76,7 @@ model Assessment {
   severity        AssessmentSeverity @default(LOW)
   rootCauses      Json?
   recommendedPlan Json?
+  explanation     String?
   status          AssessmentStatus   @default(SUBMITTED)
   submittedAt     DateTime           @default(now())
   createdAt       DateTime           @default(now())
@@ -109,7 +116,9 @@ model RoutineTask {
   title       String
   description String?
   dayNumber   Int
-  timeOfDay   TimeOfDay @default(MORNING)
+  endDay      Int?
+  recurrence  RoutineRecurrence @default(DAILY)
+  timeOfDay   TimeOfDay         @default(MORNING)
   isActive    Boolean   @default(true)
 
   carePlan    CarePlan           @relation(fields: [carePlanId], references: [id])

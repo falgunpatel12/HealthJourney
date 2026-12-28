@@ -1,4 +1,4 @@
-import { AssessmentSeverity, TimeOfDay } from '@prisma/client';
+import { AssessmentSeverity, RoutineRecurrence, TimeOfDay } from '@prisma/client';
 
 export interface AssessmentAnswersInput {
   sleepHours: number;
@@ -13,6 +13,8 @@ export interface SuggestedRoutineTask {
   title: string;
   description: string;
   dayNumber: number;
+  endDay?: number;
+  recurrence: RoutineRecurrence;
   timeOfDay: TimeOfDay;
 }
 
@@ -104,6 +106,7 @@ export function scoreAssessment(
       description:
         'Take a protein-rich breakfast with iron and biotin-supporting foods.',
       dayNumber: 1,
+      recurrence: RoutineRecurrence.DAILY,
       timeOfDay: TimeOfDay.MORNING,
     });
   } else {
@@ -111,6 +114,7 @@ export function scoreAssessment(
       title: 'Morning Hydration & Scalp Check',
       description: 'Drink 500ml water and complete morning routine check-in.',
       dayNumber: 1,
+      recurrence: RoutineRecurrence.DAILY,
       timeOfDay: TimeOfDay.MORNING,
     });
   }
@@ -120,6 +124,7 @@ export function scoreAssessment(
       title: 'Afternoon Stress Reset Breathwork',
       description: '10 minutes of box breathing or a screen-free walk.',
       dayNumber: 1,
+      recurrence: RoutineRecurrence.DAILY,
       timeOfDay: TimeOfDay.AFTERNOON,
     });
   }
@@ -134,6 +139,7 @@ export function scoreAssessment(
       description:
         'Apply evening scalp serum and disconnect screens 45 minutes before bed.',
       dayNumber: 1,
+      recurrence: RoutineRecurrence.DAILY,
       timeOfDay: TimeOfDay.EVENING,
     });
   }

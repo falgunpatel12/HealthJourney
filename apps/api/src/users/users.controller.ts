@@ -1,7 +1,7 @@
-
 import {
   Controller,
   Get,
+  Query,
   UseGuards,
   Param,
   ParseUUIDPipe,
@@ -12,6 +12,7 @@ import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { ListCustomersQueryDto } from './dto/list-customers.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -19,14 +20,12 @@ import { RolesGuard } from '../common/guards/roles.guard';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
 export class UsersController {
-  constructor(
-    private readonly usersService: UsersService,
-  ) {}
+  constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List all users (admin only)' })
-  findAll() {
-    return this.usersService.findAll();
+  @ApiOperation({ summary: 'List customers with pagination and search (admin only)' })
+  findAll(@Query() query: ListCustomersQueryDto) {
+    return this.usersService.findAll(query);
   }
 
   @Get(':id')

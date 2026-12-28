@@ -1,6 +1,6 @@
-
 import {
   Controller,
+  Delete,
   Get,
   Post,
   Patch,
@@ -17,6 +17,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CreateRoutineDto } from './dto/create-routine.dto';
+import { UpdateRoutineDto } from './dto/update-routine.dto';
 
 @ApiTags('Routines')
 @ApiBearerAuth()
@@ -46,5 +47,24 @@ export class RoutinesController {
     @Request() req: { user: { userId: string } },
   ) {
     return this.routinesService.complete(id, req.user.userId);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Edit or toggle a routine task (admin only)' })
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateRoutineDto,
+  ) {
+    return this.routinesService.update(id, body);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a routine task and its completions (admin only)' })
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.routinesService.remove(id);
   }
 }

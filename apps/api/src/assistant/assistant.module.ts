@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AnalyticsModule } from '../analytics/analytics.module';
+import { RoutinesModule } from '../routines/routines.module';
+import { AssistantController } from './assistant.controller';
+import { AssistantService } from './assistant.service';
 import { AnthropicLlmProvider } from './providers/anthropic-llm.provider';
 import { EMBEDDING_PROVIDER, LLM_PROVIDER } from './providers/assistant.tokens';
 import { FakeEmbeddingProvider } from './providers/fake-embedding.provider';
@@ -8,7 +12,10 @@ import { OpenAiEmbeddingProvider } from './providers/openai-embedding.provider';
 import { VoyageEmbeddingProvider } from './providers/voyage-embedding.provider';
 
 @Module({
+  imports: [RoutinesModule, AnalyticsModule],
+  controllers: [AssistantController],
   providers: [
+    AssistantService,
     {
       provide: LLM_PROVIDER,
       inject: [ConfigService],
@@ -77,6 +84,6 @@ import { VoyageEmbeddingProvider } from './providers/voyage-embedding.provider';
       },
     },
   ],
-  exports: [LLM_PROVIDER, EMBEDDING_PROVIDER],
+  exports: [LLM_PROVIDER, EMBEDDING_PROVIDER, AssistantService],
 })
 export class AssistantModule {}

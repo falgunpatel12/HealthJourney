@@ -6,13 +6,17 @@ import {
 } from '@nestjs/common';
 
 import { Prisma } from '@prisma/client';
+import { AssistantService } from '../assistant/assistant.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAssessmentDto } from './dto/create-assessment.dto';
 import { scoreAssessment } from './assessment-scoring';
 
 @Injectable()
 export class AssessmentsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private assistantService: AssistantService,
+  ) {}
 
   async create(userId: string, data: CreateAssessmentDto) {
     const brand = await this.prisma.brand.findFirst({
@@ -27,6 +31,8 @@ export class AssessmentsService {
     }
 
     const scoring = scoreAssessment(data.answers);
+    const explanation =
+      await this.assistantService.explainAssessmentScore(scoring);
 
     return this.prisma.assessment.create({
       data: {
@@ -38,6 +44,7 @@ export class AssessmentsService {
         rootCauses: scoring.rootCauses as unknown as Prisma.InputJsonValue,
         recommendedPlan:
           scoring.recommendedPlan as unknown as Prisma.InputJsonValue,
+        explanation,
       },
       include: {
         brand: {

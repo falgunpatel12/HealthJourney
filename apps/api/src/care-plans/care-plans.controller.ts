@@ -1,7 +1,8 @@
-
 import {
   Controller,
+  Delete,
   Get,
+  Patch,
   Post,
   Body,
   Param,
@@ -16,18 +17,20 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CreateCarePlanDto } from './dto/create-care-plan.dto';
+import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 
 @ApiTags('Care Plans')
 @ApiBearerAuth()
 @Controller('care-plans')
 @UseGuards(JwtAuthGuard)
 export class CarePlansController {
-  constructor(
-    private readonly carePlansService: CarePlansService,
-  ) {}
+  constructor(private readonly carePlansService: CarePlansService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Assign a personalized care plan (admin only)' })
+  @ApiOperation({
+    summary:
+      'Assign a personalized care plan with optional initial tasks in one transaction (admin only)',
+  })
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
   create(@Body() body: CreateCarePlanDto) {
@@ -36,9 +39,7 @@ export class CarePlansController {
 
   @Get()
   @ApiOperation({ summary: 'List care plans for the signed-in customer' })
-  findAll(
-    @Request() req: { user: { userId: string } },
-  ) {
+  findAll(@Request() req: { user: { userId: string } }) {
     return this.carePlansService.findAll(req.user.userId);
   }
 
@@ -48,9 +49,25 @@ export class CarePlansController {
     @Param('id', ParseUUIDPipe) id: string,
     @Request() req: { user: { userId: string } },
   ) {
-    return this.carePlansService.findOne(
-      id,
-      req.user.userId,
-    );
+    return this.carePlansService.findOne(id, req.user.userId);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Edit, pause, resume, or complete a care plan (admin only)' })
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateCarePlanDto,
+  ) {
+    return this.carePlansService.update(id, body);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a care plan and its routine tasks (admin only)' })
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.carePlansService.remove(id);
   }
 }

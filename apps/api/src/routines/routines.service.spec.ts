@@ -1,19 +1,33 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { RoutineRecurrence } from '@prisma/client';
 import { RoutinesService } from './routines.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { dateKeyToUtcDate, getIndiaDateKey } from '../common/utils/date.util';
+import {
+  addDaysToDateKey,
+  dateKeyToUtcDate,
+  getIndiaDateKey,
+} from '../common/utils/date.util';
 
 describe('RoutinesService', () => {
   let service: RoutinesService;
   const prismaMock = {
-    carePlan: { findUnique: jest.fn() },
-    routineTask: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn() },
-    routineCompletion: { upsert: jest.fn() },
+    carePlan: { findUnique: jest.fn(), updateMany: jest.fn() },
+    routineTask: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+    routineCompletion: { upsert: jest.fn(), deleteMany: jest.fn() },
+    $transaction: jest.fn(),
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    prismaMock.carePlan.updateMany.mockResolvedValue({ count: 0 });
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RoutinesService,
@@ -49,6 +63,7 @@ describe('RoutinesService', () => {
       id: 'task-1',
       isActive: true,
       dayNumber: 1,
+      recurrence: RoutineRecurrence.DAILY,
       carePlan: {
         userId: 'other-user',
         status: 'ACTIVE',
@@ -63,12 +78,13 @@ describe('RoutinesService', () => {
     );
   });
 
-  it('rejects completing a task scheduled for a different day', async () => {
+  it('rejects completing a ONCE task scheduled for a different day', async () => {
     const todayStart = dateKeyToUtcDate(getIndiaDateKey());
     prismaMock.routineTask.findUnique.mockResolvedValue({
       id: 'task-1',
       isActive: true,
       dayNumber: 2,
+      recurrence: RoutineRecurrence.ONCE,
       carePlan: {
         userId: 'user-1',
         status: 'ACTIVE',
@@ -83,23 +99,27 @@ describe('RoutinesService', () => {
     );
   });
 
-  it('upserts completion when completing today scheduled task', async () => {
+  it('allows completing a DAILY recurring task on Day 2', async () => {
     const todayKey = getIndiaDateKey();
+    const yesterdayStart = dateKeyToUtcDate(addDaysToDateKey(todayKey, -1));
     const todayStart = dateKeyToUtcDate(todayKey);
+
     prismaMock.routineTask.findUnique.mockResolvedValue({
       id: 'task-1',
       isActive: true,
       dayNumber: 1,
+      endDay: null,
+      recurrence: RoutineRecurrence.DAILY,
       carePlan: {
         userId: 'user-1',
         status: 'ACTIVE',
-        durationDays: 30,
-        startDate: todayStart,
+        durationDays: 45,
+        startDate: yesterdayStart,
         endDate: null,
       },
     });
     prismaMock.routineCompletion.upsert.mockResolvedValue({
-      id: 'comp-1',
+      id: 'comp-2',
       isCompleted: true,
     });
 

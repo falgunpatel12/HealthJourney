@@ -9,6 +9,14 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
 
+  // Trust the first reverse proxy hop (e.g. Render/Railway) so req.ip reflects the real client IP for rate limiting.
+  const expressApp = app.getHttpAdapter().getInstance() as {
+    set?: (key: string, value: unknown) => void;
+  };
+  if (typeof expressApp.set === 'function') {
+    expressApp.set('trust proxy', 1);
+  }
+
   const corsOriginRaw =
     configService.get<string>('CORS_ORIGIN') ?? 'http://localhost:5173';
   const origins = corsOriginRaw

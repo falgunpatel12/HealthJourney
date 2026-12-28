@@ -1,18 +1,30 @@
-
 import { Injectable } from '@nestjs/common';
+import { CarePlanStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   addDaysToDateKey,
   dateKeyToUtcDate,
   getIndiaDateKey,
-  getScheduledDateKey,
 } from '../common/utils/date.util';
+import { isTaskDueOnDateKey } from '../common/utils/routine-schedule.util';
 
 @Injectable()
 export class AnalyticsService {
   constructor(private prisma: PrismaService) {}
 
+  private async expireOverduePlans() {
+    await this.prisma.carePlan.updateMany({
+      where: {
+        status: CarePlanStatus.ACTIVE,
+        endDate: { lt: new Date() },
+      },
+      data: { status: CarePlanStatus.COMPLETED },
+    });
+  }
+
   async getCustomerAdherence(userId: string) {
+    await this.expireOverduePlans();
+
     const todayKey = getIndiaDateKey();
 
     const tasks = await this.prisma.routineTask.findMany({
@@ -44,19 +56,9 @@ export class AnalyticsService {
       },
     });
 
-    const todayTasks = tasks.filter((task) => {
-      const scheduledDate = getScheduledDateKey(
-        task.carePlan.startDate,
-        task.dayNumber,
-      );
-
-      return (
-        scheduledDate === todayKey &&
-        task.dayNumber <= task.carePlan.durationDays &&
-        (!task.carePlan.endDate ||
-          todayKey <= getIndiaDateKey(task.carePlan.endDate))
-      );
-    });
+    const todayTasks = tasks.filter((task) =>
+      isTaskDueOnDateKey(task, task.carePlan, todayKey),
+    );
 
     const totalTasks = todayTasks.length;
 
@@ -80,6 +82,8 @@ export class AnalyticsService {
   }
 
   async getWeeklyAdherence(userId: string) {
+    await this.expireOverduePlans();
+
     const todayKey = getIndiaDateKey();
     const weekStartKey = addDaysToDateKey(todayKey, -6);
 
@@ -126,69 +130,47 @@ export class AnalyticsService {
       };
     });
 
-    const dailyMap = new Map(
-      dailyProgress.map((day) => [day.date, day]),
-    );
-
-    for (const task of tasks) {
-      const scheduledDate = getScheduledDateKey(
-        task.carePlan.startDate,
-        task.dayNumber,
-      );
-
-      if (
-        task.dayNumber > task.carePlan.durationDays ||
-        scheduledDate < weekStartKey ||
-        scheduledDate > todayKey ||
-        (task.carePlan.endDate &&
-          scheduledDate > getIndiaDateKey(task.carePlan.endDate))
-      ) {
-        continue;
-      }
-
-      const day = dailyMap.get(scheduledDate);
-      if (!day) continue;
-
-      day.totalTasks += 1;
-
-      const completed = task.completions.some(
-        (completion) =>
-          completion.isCompleted &&
-          completion.completedDate.toISOString().slice(0, 10) ===
-            scheduledDate,
-      );
-
-      if (completed) {
-        day.completedTasks += 1;
-      }
-    }
-
     for (const day of dailyProgress) {
+      for (const task of tasks) {
+        if (!isTaskDueOnDateKey(task, task.carePlan, day.date)) {
+          continue;
+        }
+
+        day.totalTasks += 1;
+
+        const completed = task.completions.some(
+          (completion) =>
+            completion.isCompleted &&
+            completion.completedDate.toISOString().slice(0, 10) === day.date,
+        );
+
+        if (completed) {
+          day.completedTasks += 1;
+        }
+      }
+
       day.pendingTasks = day.totalTasks - day.completedTasks;
       day.adherenceRate =
         day.totalTasks === 0
           ? 0
-          : Math.round(
-              (day.completedTasks / day.totalTasks) * 100,
-            );
+          : Math.round((day.completedTasks / day.totalTasks) * 100);
     }
 
     const totalTasks = dailyProgress.reduce(
       (sum, day) => sum + day.totalTasks,
       0,
     );
-
     const completedTasks = dailyProgress.reduce(
       (sum, day) => sum + day.completedTasks,
       0,
     );
-
     const pendingTasks = totalTasks - completedTasks;
-
     const adherenceRate =
       totalTasks === 0
         ? 0
         : Math.round((completedTasks / totalTasks) * 100);
+
+    const todayEntry = dailyProgress[dailyProgress.length - 1];
 
     return {
       period: 'LAST_7_DAYS',
@@ -198,12 +180,25 @@ export class AnalyticsService {
       completedTasks,
       pendingTasks,
       adherenceRate,
-      today: dailyMap.get(todayKey)!,
+      today: todayEntry,
       dailyProgress,
     };
   }
 
+  /**
+   * Compute platform metrics using 7-day completed / due adherence across active plans.
+   */
   async getAdminDashboard() {
+    await this.expireOverduePlans();
+
+    const todayKey = getIndiaDateKey();
+    const weekStartKey = addDaysToDateKey(todayKey, -6);
+    const weekStart = dateKeyToUtcDate(weekStartKey);
+    const tomorrow = dateKeyToUtcDate(addDaysToDateKey(todayKey, 1));
+    const dateKeys = Array.from({ length: 7 }, (_, index) =>
+      addDaysToDateKey(weekStartKey, index),
+    );
+
     const [
       totalCustomers,
       activeCarePlans,
@@ -230,36 +225,65 @@ export class AnalyticsService {
           },
         },
         select: {
-          id: true,
+          dayNumber: true,
+          endDay: true,
+          recurrence: true,
+          carePlan: {
+            select: {
+              startDate: true,
+              endDate: true,
+              durationDays: true,
+            },
+          },
           completions: {
-            where: { isCompleted: true },
-            select: { id: true },
-            take: 1,
+            where: {
+              isCompleted: true,
+              completedDate: {
+                gte: weekStart,
+                lt: tomorrow,
+              },
+            },
+            select: {
+              completedDate: true,
+            },
           },
         },
       }),
     ]);
 
     const activeRoutineTasks = routineTasks.length;
+    let dueRoutineTasks = 0;
+    let completedRoutineTasks = 0;
 
-    const completedRoutineTasks = routineTasks.filter(
-      (task) => task.completions.length > 0,
-    ).length;
+    for (const task of routineTasks) {
+      const completedDateKeys = new Set(
+        task.completions.map((c) => c.completedDate.toISOString().slice(0, 10)),
+      );
+
+      for (const dateKey of dateKeys) {
+        if (isTaskDueOnDateKey(task, task.carePlan, dateKey)) {
+          dueRoutineTasks += 1;
+          if (completedDateKeys.has(dateKey)) {
+            completedRoutineTasks += 1;
+          }
+        }
+      }
+    }
 
     const routineCompletionRate =
-      activeRoutineTasks === 0
+      dueRoutineTasks === 0
         ? 0
-        : Math.round(
-            (completedRoutineTasks / activeRoutineTasks) * 100,
-          );
+        : Math.round((completedRoutineTasks / dueRoutineTasks) * 100);
 
     return {
       totalCustomers,
       activeCarePlans,
       submittedAssessments,
       activeRoutineTasks,
+      dueRoutineTasks,
       completedRoutineTasks,
       routineCompletionRate,
+      period: 'LAST_7_DAYS',
     };
   }
 }

@@ -137,7 +137,19 @@ describe('HealthJourney API (e2e)', () => {
       .set('Authorization', `Bearer ${customerToken}`)
       .expect(403);
 
-    // 5. Admin creates brand, care plan, and Day 1 routine task
+    // 5. Admin lists customers (paginated, excludes admins)
+    const usersListRes = await request(app.getHttpServer())
+      .get('/users?page=1&limit=10')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const usersPage = usersListRes.body as {
+      data: { id: string; role: string }[];
+      meta: { total: number; page: number; limit: number; totalPages: number };
+    };
+    expect(usersPage.meta.page).toBe(1);
+    expect(usersPage.data.every((u) => u.role === 'CUSTOMER')).toBe(true);
+
+    // 6. Admin creates brand and assigns care plan WITH initial daily routine task in one transaction
     const brandRes = await request(app.getHttpServer())
       .post('/brands')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -157,23 +169,24 @@ describe('HealthJourney API (e2e)', () => {
         brandId,
         title: 'E2E 30-Day Plan',
         durationDays: 30,
+        tasks: [
+          {
+            title: 'Morning Hydration',
+            dayNumber: 1,
+            recurrence: 'DAILY',
+            timeOfDay: 'MORNING',
+          },
+        ],
       })
       .expect(201);
-    carePlanId = (carePlanRes.body as { id: string }).id;
+    const createdPlan = carePlanRes.body as {
+      id: string;
+      routineTasks: { id: string }[];
+    };
+    carePlanId = createdPlan.id;
+    routineTaskId = createdPlan.routineTasks[0].id;
 
-    const routineRes = await request(app.getHttpServer())
-      .post('/routines')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        carePlanId,
-        title: 'Morning Hydration',
-        dayNumber: 1,
-        timeOfDay: 'MORNING',
-      })
-      .expect(201);
-    routineTaskId = (routineRes.body as { id: string }).id;
-
-    // 6. Customer submits structured assessment & receives score + recommended plan
+    // 7. Customer submits structured assessment & receives score + recommended plan + cached explanation
     const assessmentRes = await request(app.getHttpServer())
       .post('/assessments')
       .set('Authorization', `Bearer ${customerToken}`)
@@ -192,14 +205,32 @@ describe('HealthJourney API (e2e)', () => {
       id: string;
       score: number;
       severity: string;
+      explanation: string | null;
       recommendedPlan: { title: string; durationDays: number };
     };
     assessmentId = createdAssessment.id;
     expect(createdAssessment.score).toBe(72);
     expect(createdAssessment.severity).toBe('HIGH');
     expect(createdAssessment.recommendedPlan.durationDays).toBe(45);
+    expect(createdAssessment.explanation).toBeTruthy();
 
-    // 7. Customer fetches today's routine and completes it twice (idempotent)
+    // 8. Customer asks Care Coach assistant (wellness question + red-flag gate)
+    const redFlagRes = await request(app.getHttpServer())
+      .post('/assistant/ask')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ question: 'What dosage of minoxidil should I take?' })
+      .expect(201);
+    expect((redFlagRes.body as { outcome: string }).outcome).toBe('RED_FLAG');
+
+    const coachRes = await request(app.getHttpServer())
+      .post('/assistant/ask')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ question: 'How does sleep schedule support recovery?' })
+      .expect(201);
+    expect((coachRes.body as { outcome: string }).outcome).toBe('ANSWERED');
+    expect((coachRes.body as { sources: unknown[] }).sources.length).toBeGreaterThan(0);
+
+    // 9. Customer fetches today's routine and completes it twice (idempotent)
     const routinesListRes = await request(app.getHttpServer())
       .get('/routines')
       .set('Authorization', `Bearer ${customerToken}`)
@@ -217,7 +248,7 @@ describe('HealthJourney API (e2e)', () => {
       .set('Authorization', `Bearer ${customerToken}`)
       .expect(200);
 
-    // 8. Adherence reflects 100% completion for today
+    // 10. Adherence reflects 100% completion for today
     const adherenceRes = await request(app.getHttpServer())
       .get('/analytics/adherence')
       .set('Authorization', `Bearer ${customerToken}`)
@@ -229,5 +260,18 @@ describe('HealthJourney API (e2e)', () => {
       pendingTasks: 0,
       adherenceRate: 100,
     });
+
+    // 11. Admin pauses and resumes care plan
+    await request(app.getHttpServer())
+      .patch(`/care-plans/${carePlanId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'PAUSED' })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .patch(`/care-plans/${carePlanId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'ACTIVE' })
+      .expect(200);
   });
 });
