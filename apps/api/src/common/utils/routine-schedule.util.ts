@@ -5,6 +5,7 @@ export interface SchedulableTask {
   dayNumber: number;
   endDay?: number | null;
   recurrence: RoutineRecurrence;
+  createdAt?: Date;
 }
 
 export interface SchedulablePlan {
@@ -46,6 +47,7 @@ export function isTaskDueOnDay(
 
 /**
  * Determine whether a routine task belonging to a care plan is due on the given YYYY-MM-DD India date key.
+ * Tasks are never counted as due before their own creation date.
  */
 export function isTaskDueOnDateKey(
   task: SchedulableTask,
@@ -53,6 +55,10 @@ export function isTaskDueOnDateKey(
   dateKey: string,
 ): boolean {
   if (plan.endDate && dateKey > getIndiaDateKey(plan.endDate)) {
+    return false;
+  }
+
+  if (task.createdAt && dateKey < getIndiaDateKey(task.createdAt)) {
     return false;
   }
 
