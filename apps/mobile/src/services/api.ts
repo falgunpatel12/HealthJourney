@@ -1,5 +1,9 @@
 import type {
   AdherenceSummary,
+  AssessmentInput,
+  AssessmentResult,
+  AssistantAskResponse,
+  BrandItem,
   RoutineTaskItem,
   WeeklyAdherenceResponse,
 } from '../types/api';
@@ -90,6 +94,32 @@ export function getWeeklyAdherence(token: string) {
   return request<WeeklyAdherenceResponse>(
     '/analytics/weekly-adherence',
     { method: 'GET' },
+    token,
+  );
+}
+
+export function getBrands() {
+  return request<BrandItem[]>('/brands', { method: 'GET' });
+}
+
+export function submitAssessment(input: AssessmentInput, token: string) {
+  return request<AssessmentResult>(
+    '/assessments',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
+export function askAssistant(question: string, token: string) {
+  return request<AssistantAskResponse>(
+    '/assistant/ask',
+    {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    },
     token,
   );
 }

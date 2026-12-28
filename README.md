@@ -248,36 +248,37 @@ pnpm test:e2e
 - Strict nested DTO validation (`ValidationPipe`) is applied to incoming requests.
 - Environment variables are used for sensitive configuration. **Always override `SEED_ADMIN_PASSWORD` and `JWT_SECRET` in any deployed environment.**
 
+## Demo Access
+
+After running `pnpm db:seed`:
+- **Customer (Mobile app / API):** `customer@healthjourney.com` / `Customer@12345` *(or register a new account and submit an assessment in the **Assess** tab)*
+- **Admin (Admin dashboard):** `admin@healthjourney.com` / `Admin@12345` *(override via `SEED_ADMIN_PASSWORD` in production!)*
+
+## Screenshots & Demo Video
+
+- **Admin Dashboard:** Add screenshots of Dashboard Overview, Customer Journey & Assessment Scoring, and Care Plan Management (`docs/screenshots/`).
+- **Mobile App (Expo):** Add screenshots of Today's Tasks, Lifestyle Assessment, Care Coach AI Assistant, and Weekly Progress.
+- **Walkthrough Video:** *(Link a 60–90 second Loom/YouTube demo walkthrough here.)*
+
 ## Development Status
 
 | Component | Status |
 |---|---|
-| NestJS backend | Implemented |
-| PostgreSQL and Prisma integration | Implemented |
-| Authentication and authorization | Implemented |
-| Brand and assessment APIs | Implemented |
-| Care plan APIs | Implemented |
-| Routine tracking APIs | Implemented |
-| Customer adherence analytics | Implemented |
-| Assessment scoring & plan recommendations | Implemented |
-| Admin dashboard | Implemented (stats, search, brands, care plan & routine creation) |
-| Customer management interface | Implemented |
-| Swagger API documentation | Implemented (`/docs`) |
+| NestJS backend | Implemented (`trust proxy`, Swagger `/docs`, throttled auth & assistant) |
+| PostgreSQL and Prisma integration | Implemented (enums, recurring tasks, transactional plan creation, auto-expiry) |
+| Authentication and authorization | Implemented (salted `scrypt`, JWT, RBAC, paginated `GET /users`) |
+| Assessment scoring & AI explanations | Implemented (deterministic scoring + cached explanation with fallback) |
+| Care Coach AI Assistant (`POST /assistant/ask`) | Implemented (curated content retrieval, red-flag guardrails, citations, per-user rate limit) |
+| Admin dashboard | Implemented (7-day adherence, retry without logout, pagination, plan/task edit/pause/delete) |
+| React Native mobile app | Implemented (`expo-secure-store`, Login, Today, Assessment, Care Coach, Progress) |
 | Automated unit & e2e tests | Implemented (unit + Postgres e2e suite) |
 | GitHub Actions CI | Implemented |
-| React Native mobile app | Implemented (4 core customer screens) |
-| Cloud deployment | Config ready (`render.yaml`, `apps/admin/vercel.json`) |
+| Cloud deployment | Configured (`render.yaml` with `--prod=false`, `apps/admin/vercel.json`) |
 
 ## Deployment
 
-- **Backend + PostgreSQL (Render):** A [render.yaml](render.yaml) blueprint is included for deploying `apps/api` and a managed PostgreSQL database. Set `CORS_ORIGIN` to your deployed admin URL and override `SEED_ADMIN_PASSWORD` before running `pnpm db:seed`.
+- **Backend + PostgreSQL (Render):** [render.yaml](render.yaml) builds with `pnpm install --frozen-lockfile --prod=false` so Nest/Prisma CLIs are available even when `NODE_ENV=production`. The Express app sets `trust proxy` to `1` so rate limiting tracks real client IPs behind Render's proxy. Set `CORS_ORIGIN` to your deployed admin URL and override `SEED_ADMIN_PASSWORD` before running `pnpm db:seed`.
 - **Admin Dashboard (Vercel):** Deploy `apps/admin` with root directory `apps/admin` and set `VITE_API_URL` to your deployed API URL.
-
-## Future Improvements
-
-- Deploy live demo URLs and attach screenshots / walkthrough video to this README.
-- Add centralized logging and monitoring.
-- Add end-to-end mobile assessment submission flow.
 
 ## Disclaimer
 

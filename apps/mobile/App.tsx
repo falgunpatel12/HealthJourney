@@ -1,17 +1,32 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { AssessmentScreen } from './src/screens/AssessmentScreen';
+import { CareCoachScreen } from './src/screens/CareCoachScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { TodayTasksScreen } from './src/screens/TodayTasksScreen';
 import { TaskCompletionScreen } from './src/screens/TaskCompletionScreen';
 import { WeeklyProgressScreen } from './src/screens/WeeklyProgressScreen';
 import { ApiError, getTodayRoutines } from './src/services/api';
+import {
+  clearStoredToken,
+  getStoredToken,
+  setStoredToken,
+} from './src/services/token-storage';
 import type { RoutineTaskItem } from './src/types/api';
 
-type ActiveTab = 'today' | 'progress';
+type ActiveTab = 'today' | 'assessment' | 'coach' | 'progress';
 
 export default function App() {
   const [token, setToken] = useState<string | null>(null);
+  const [hydratingToken, setHydratingToken] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [selectedTask, setSelectedTask] = useState<RoutineTaskItem | null>(
     null,
@@ -21,7 +36,28 @@ export default function App() {
   const [refreshingTasks, setRefreshingTasks] = useState(false);
   const [tasksError, setTasksError] = useState('');
 
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const saved = await getStoredToken();
+      if (active) {
+        if (saved) setToken(saved);
+        setHydratingToken(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAuthenticated = useCallback(async (jwt: string) => {
+    await setStoredToken(jwt);
+    setToken(jwt);
+  }, []);
+
   const handleLogout = useCallback(() => {
+    void clearStoredToken();
     setToken(null);
     setSelectedTask(null);
     setTasks([]);
@@ -64,26 +100,41 @@ export default function App() {
     }
   }, [token, loadTasks]);
 
-  if (!token) {
+  if (hydratingToken) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <LoginScreen onAuthenticated={(jwt) => setToken(jwt)} />
+      <SafeAreaView style={styles.centered}>
+        <ActivityIndicator size="large" color="#0f766e" />
         <StatusBar style="dark" />
       </SafeAreaView>
     );
   }
 
+  if (!token) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <LoginScreen
+          onAuthenticated={(jwt) => void handleAuthenticated(jwt)}
+        />
+        <StatusBar style="dark" />
+      </SafeAreaView>
+    );
+  }
+
+  const subtitle = selectedTask
+    ? 'Task Details'
+    : activeTab === 'today'
+      ? 'Daily Care Routine'
+      : activeTab === 'assessment'
+        ? 'Lifestyle Assessment'
+        : activeTab === 'coach'
+          ? 'Wellness Care Coach'
+          : 'Weekly Adherence';
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>HealthJourney</Text>
-        <Text style={styles.headerSubtitle}>
-          {selectedTask
-            ? 'Task Details'
-            : activeTab === 'today'
-              ? 'Daily Care Routine'
-              : 'Weekly Adherence'}
-        </Text>
+        <Text style={styles.headerSubtitle}>{subtitle}</Text>
       </View>
 
       <View style={styles.body}>
@@ -105,6 +156,10 @@ export default function App() {
             onRefresh={() => void loadTasks(token, true)}
             onSelectTask={(task) => setSelectedTask(task)}
           />
+        ) : activeTab === 'assessment' ? (
+          <AssessmentScreen token={token} />
+        ) : activeTab === 'coach' ? (
+          <CareCoachScreen token={token} />
         ) : (
           <WeeklyProgressScreen token={token} onLogout={handleLogout} />
         )}
@@ -112,39 +167,32 @@ export default function App() {
 
       {!selectedTask && (
         <View style={styles.tabBar}>
-          <Pressable
-            style={[
-              styles.tabButton,
-              activeTab === 'today' && styles.tabButtonActive,
-            ]}
-            onPress={() => setActiveTab('today')}
-          >
-            <Text
+          {(
+            [
+              { id: 'today', label: 'Today' },
+              { id: 'assessment', label: 'Assess' },
+              { id: 'coach', label: 'Coach' },
+              { id: 'progress', label: 'Progress' },
+            ] as const
+          ).map((tab) => (
+            <Pressable
+              key={tab.id}
               style={[
-                styles.tabText,
-                activeTab === 'today' && styles.tabTextActive,
+                styles.tabButton,
+                activeTab === tab.id && styles.tabButtonActive,
               ]}
+              onPress={() => setActiveTab(tab.id)}
             >
-              Today&apos;s Tasks
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[
-              styles.tabButton,
-              activeTab === 'progress' && styles.tabButtonActive,
-            ]}
-            onPress={() => setActiveTab('progress')}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === 'progress' && styles.tabTextActive,
-              ]}
-            >
-              Weekly Progress
-            </Text>
-          </Pressable>
+              <Text
+                style={[
+                  styles.tabText,
+                  activeTab === tab.id && styles.tabTextActive,
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          ))}
         </View>
       )}
 
@@ -158,21 +206,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#ffffff',
   },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f4f7f6',
+  },
   header: {
     paddingHorizontal: 18,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: '#e2e8e5',
     backgroundColor: '#ffffff',
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0f172a',
+    color: '#102a27',
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#64748b',
+    color: '#5b706c',
     marginTop: 2,
   },
   body: {
@@ -181,26 +235,26 @@ const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
+    borderTopColor: '#e2e8e5',
     backgroundColor: '#ffffff',
     padding: 8,
-    gap: 8,
+    gap: 6,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderRadius: 10,
     alignItems: 'center',
   },
   tabButtonActive: {
-    backgroundColor: '#eff6ff',
+    backgroundColor: '#ecfdf5',
   },
   tabText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    color: '#5b706c',
   },
   tabTextActive: {
-    color: '#2563eb',
+    color: '#0f766e',
   },
 });
