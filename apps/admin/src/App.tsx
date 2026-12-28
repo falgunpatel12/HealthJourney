@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Login from './components/Login';
 import Customers from './components/Customers';
 import Brands from './components/Brands';
@@ -21,11 +21,14 @@ interface DashboardStats {
   activeCarePlans: number;
   submittedAssessments: number;
   activeRoutineTasks: number;
+  dueRoutineTasks: number;
   completedRoutineTasks: number;
   routineCompletionRate: number;
+  period: string;
 }
 
 type Page = 'dashboard' | 'customers' | 'brands';
+type ConnectionStatus = 'checking' | 'connected' | 'error';
 
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(
@@ -35,6 +38,8 @@ function App() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [connectionStatus, setConnectionStatus] =
+    useState<ConnectionStatus>('checking');
   const [activePage, setActivePage] = useState<Page>('dashboard');
 
   useEffect(() => {
@@ -42,6 +47,7 @@ function App() {
       setStats(null);
       setActivePage('dashboard');
       setIsLoggedIn(false);
+      setConnectionStatus('checking');
     };
 
     window.addEventListener('auth:unauthorized', handleUnauthorized);
@@ -50,28 +56,59 @@ function App() {
     };
   }, []);
 
+  const fetchDashboard = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    setConnectionStatus('checking');
+
+    try {
+      const response = await api.get<DashboardStats>(
+        '/analytics/admin-dashboard',
+      );
+      setStats(response.data);
+      setConnectionStatus('connected');
+    } catch {
+      // 401 is handled by the Axios response interceptor in services/api.ts.
+      // For network errors or 5xx responses, keep the session and let the admin retry.
+      setConnectionStatus('error');
+      setError('Unable to reach the server. Please check your connection and retry.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isLoggedIn) return;
+    let active = true;
 
-    const fetchDashboard = async () => {
-      setLoading(true);
-      setError('');
-
+    const load = async () => {
       try {
         const response = await api.get<DashboardStats>(
           '/analytics/admin-dashboard',
         );
-        setStats(response.data);
+        if (active) {
+          setStats(response.data);
+          setConnectionStatus('connected');
+          setError('');
+        }
       } catch {
-        setError('Unable to load dashboard. Please sign in again.');
-        localStorage.removeItem('adminToken');
-        setIsLoggedIn(false);
+        if (active) {
+          setConnectionStatus('error');
+          setError(
+            'Unable to reach the server. Please check your connection and retry.',
+          );
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
-    void fetchDashboard();
+    void load();
+    return () => {
+      active = false;
+    };
   }, [isLoggedIn, activePage]);
 
   const handleLogout = () => {
@@ -79,6 +116,7 @@ function App() {
     setStats(null);
     setActivePage('dashboard');
     setIsLoggedIn(false);
+    setConnectionStatus('checking');
   };
 
   if (!isLoggedIn) {
@@ -156,9 +194,38 @@ function App() {
           </div>
 
           <div className="topbar-actions">
-            <div className="topbar-status">
-              <span className="status-dot" />
-              API Connected
+            <div
+              className="topbar-status"
+              style={
+                connectionStatus === 'error'
+                  ? {
+                      color: 'var(--hj-danger-text)',
+                      background: 'var(--hj-danger-bg)',
+                    }
+                  : connectionStatus === 'checking'
+                    ? {
+                        color: 'var(--hj-warn-text)',
+                        background: 'var(--hj-warn-bg)',
+                      }
+                    : undefined
+              }
+            >
+              <span
+                className="status-dot"
+                style={{
+                  background:
+                    connectionStatus === 'error'
+                      ? '#e11d48'
+                      : connectionStatus === 'checking'
+                        ? '#d97706'
+                        : '#22c55e',
+                }}
+              />
+              {connectionStatus === 'connected'
+                ? 'API Connected'
+                : connectionStatus === 'checking'
+                  ? 'Checking...'
+                  : 'Connection Error'}
             </div>
 
             <button className="mobile-logout-btn" onClick={handleLogout}>
@@ -175,7 +242,7 @@ function App() {
                 <h2>Personalized Care Operations</h2>
                 <p>
                   Review customer lifestyle assessments, assign tailored care
-                  plans, and track daily routine adherence in real time.
+                  plans, and track 7-day routine adherence in real time.
                 </p>
               </div>
               <div className="hero-actions">
@@ -195,7 +262,27 @@ function App() {
             </section>
 
             {loading && !stats && <p>Loading dashboard statistics...</p>}
-            {error && <p className="error-message">{error}</p>}
+            {error && (
+              <div
+                className="error-message"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                  marginTop: '18px',
+                }}
+              >
+                <span>{error}</span>
+                <button
+                  className="hj-btn-secondary"
+                  onClick={() => void fetchDashboard()}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
             {stats && (
               <>
@@ -224,21 +311,21 @@ function App() {
                   <StatCard
                     title="Active Routine Tasks"
                     value={stats.activeRoutineTasks}
-                    description="Scheduled across active plans"
+                    description="Configured across active plans"
                     icon={<CheckCircleIcon />}
                   />
 
                   <StatCard
-                    title="Tasks With Completions"
-                    value={stats.completedRoutineTasks}
-                    description="Active tasks logged by customers"
+                    title="7-Day Due / Completed"
+                    value={`${stats.completedRoutineTasks} / ${stats.dueRoutineTasks}`}
+                    description="Task occurrences in the last 7 days"
                     icon={<ActivityIcon />}
                   />
 
                   <StatCard
-                    title="Routine Completion Rate"
+                    title="7-Day Adherence Rate"
                     value={`${stats.routineCompletionRate}%`}
-                    description="Overall active task adherence"
+                    description="Completed ÷ due (last 7 days)"
                     icon={<LeafBrandIcon size={18} />}
                   />
                 </section>
@@ -246,11 +333,10 @@ function App() {
                 <section className="adherence-panel">
                   <div className="adherence-panel-header">
                     <div>
-                      <h3>Platform Routine Adherence</h3>
+                      <h3>Platform 7-Day Routine Adherence</h3>
                       <p>
-                        {stats.completedRoutineTasks} of{' '}
-                        {stats.activeRoutineTasks} active routine tasks have
-                        recorded completions.
+                        {stats.completedRoutineTasks} of {stats.dueRoutineTasks}{' '}
+                        due routine occurrences completed over the last 7 days.
                       </p>
                     </div>
                     <span className="hj-badge hj-badge-success">

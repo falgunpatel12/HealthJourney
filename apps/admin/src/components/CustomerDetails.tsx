@@ -13,10 +13,14 @@ interface Brand {
   slug: string;
 }
 
+type RecurrenceType = 'ONCE' | 'DAILY' | 'WEEKLY';
+
 interface RecommendedTaskTemplate {
   title: string;
   description: string;
   dayNumber: number;
+  endDay?: number;
+  recurrence?: RecurrenceType;
   timeOfDay: 'MORNING' | 'AFTERNOON' | 'EVENING';
 }
 
@@ -41,6 +45,7 @@ interface Customer {
     severity: 'LOW' | 'MODERATE' | 'HIGH';
     rootCauses?: string[] | null;
     recommendedPlan?: RecommendedPlanTemplate | null;
+    explanation?: string | null;
     status: string;
     submittedAt: string;
     brand: {
@@ -52,7 +57,7 @@ interface Customer {
     id: string;
     title: string;
     description: string | null;
-    status: string;
+    status: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
     durationDays: number;
     startDate: string;
     endDate: string | null;
@@ -65,7 +70,10 @@ interface Customer {
       title: string;
       description: string | null;
       dayNumber: number;
+      endDay: number | null;
+      recurrence: RecurrenceType;
       timeOfDay: string;
+      isActive: boolean;
       completions: {
         id: string;
         completedDate: string;
@@ -135,11 +143,14 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
   const [taskDayNumber, setTaskDayNumber] = useState(1);
+  const [taskEndDay, setTaskEndDay] = useState('');
+  const [taskRecurrence, setTaskRecurrence] = useState<RecurrenceType>('DAILY');
   const [taskTimeOfDay, setTaskTimeOfDay] = useState<
     'MORNING' | 'AFTERNOON' | 'EVENING'
   >('MORNING');
   const [creatingTask, setCreatingTask] = useState(false);
   const [taskError, setTaskError] = useState('');
+  const [actionMessage, setActionMessage] = useState('');
 
   const refreshData = useCallback(async () => {
     const [customerRes, brandsRes] = await Promise.all([
@@ -202,6 +213,7 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
     );
   };
 
+  // Single atomic API request — creates plan and suggested tasks in one Prisma transaction.
   const handleCreateCarePlan = async (event: FormEvent) => {
     event.preventDefault();
     if (!brandId) {
@@ -214,27 +226,24 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
     setCreatingPlan(true);
 
     try {
-      const planRes = await api.post<{ id: string }>('/care-plans', {
+      await api.post('/care-plans', {
         userId: customerId,
         brandId,
         title: planTitle.trim(),
         description: planDescription.trim() || undefined,
         durationDays: Number(durationDays),
+        tasks:
+          suggestedTasksToCreate.length > 0
+            ? suggestedTasksToCreate.map((task) => ({
+                title: task.title,
+                description: task.description,
+                dayNumber: task.dayNumber,
+                endDay: task.endDay,
+                recurrence: task.recurrence ?? 'DAILY',
+                timeOfDay: task.timeOfDay,
+              }))
+            : undefined,
       });
-
-      if (suggestedTasksToCreate.length > 0) {
-        await Promise.all(
-          suggestedTasksToCreate.map((task) =>
-            api.post('/routines', {
-              carePlanId: planRes.data.id,
-              title: task.title,
-              description: task.description,
-              dayNumber: task.dayNumber,
-              timeOfDay: task.timeOfDay,
-            }),
-          ),
-        );
-      }
 
       const addedCount = suggestedTasksToCreate.length;
       setPlanTitle('');
@@ -243,7 +252,7 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
       setSuggestedTasksToCreate([]);
       setPlanSuccess(
         addedCount > 0
-          ? `Care plan assigned with ${addedCount} suggested routine tasks.`
+          ? `Care plan assigned atomically with ${addedCount} recurring routine tasks.`
           : 'Care plan created and assigned.',
       );
       await refreshData();
@@ -254,11 +263,62 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
     }
   };
 
+  const handlePlanStatus = async (
+    planId: string,
+    status: 'ACTIVE' | 'PAUSED' | 'COMPLETED',
+  ) => {
+    setActionMessage('');
+    try {
+      await api.patch(`/care-plans/${planId}`, { status });
+      setActionMessage(`Care plan updated to ${status}.`);
+      await refreshData();
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to update care plan.'));
+    }
+  };
+
+  const handleDeletePlan = async (planId: string) => {
+    setActionMessage('');
+    try {
+      await api.delete(`/care-plans/${planId}`);
+      setActionMessage('Care plan deleted.');
+      await refreshData();
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to delete care plan.'));
+    }
+  };
+
+  const handleToggleTask = async (taskId: string, nextActive: boolean) => {
+    setActionMessage('');
+    try {
+      await api.patch(`/routines/${taskId}`, { isActive: nextActive });
+      setActionMessage(
+        nextActive ? 'Routine task resumed.' : 'Routine task paused.',
+      );
+      await refreshData();
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to update routine task.'));
+    }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    setActionMessage('');
+    try {
+      await api.delete(`/routines/${taskId}`);
+      setActionMessage('Routine task deleted.');
+      await refreshData();
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to delete routine task.'));
+    }
+  };
+
   const openTaskForm = (carePlanId: string) => {
     setActivePlanFormId(carePlanId);
     setTaskTitle('');
     setTaskDescription('');
     setTaskDayNumber(1);
+    setTaskEndDay('');
+    setTaskRecurrence('DAILY');
     setTaskTimeOfDay('MORNING');
     setTaskError('');
   };
@@ -274,6 +334,8 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
         title: taskTitle.trim(),
         description: taskDescription.trim() || undefined,
         dayNumber: Number(taskDayNumber),
+        endDay: taskEndDay.trim() ? Number(taskEndDay) : undefined,
+        recurrence: taskRecurrence,
         timeOfDay: taskTimeOfDay,
       });
 
@@ -304,6 +366,12 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
       <button onClick={onBack} className="hj-btn-secondary">
         ← Back to Customers
       </button>
+
+      {actionMessage && (
+        <p className="success-message" style={{ marginTop: '12px' }}>
+          {actionMessage}
+        </p>
+      )}
 
       <div className="hj-card">
         <div
@@ -429,8 +497,8 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
 
             {suggestedTasksToCreate.length > 0 && (
               <p className="success-message">
-                Will also auto-create {suggestedTasksToCreate.length} suggested
-                Day 1 routine tasks from the assessment recommendation.
+                Will create {suggestedTasksToCreate.length} suggested recurring
+                routine tasks atomically with this plan.
               </p>
             )}
 
@@ -524,6 +592,20 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                 />
               </div>
 
+              {assessment.explanation && (
+                <p
+                  style={{
+                    marginTop: '12px',
+                    marginBottom: 0,
+                    fontSize: '13px',
+                    lineHeight: 1.55,
+                    color: 'var(--hj-ink)',
+                  }}
+                >
+                  {assessment.explanation}
+                </p>
+              )}
+
               {assessment.rootCauses && assessment.rootCauses.length > 0 && (
                 <div className="hj-chip-list">
                   {assessment.rootCauses.map((cause) => (
@@ -601,7 +683,9 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                       className={
                         plan.status === 'ACTIVE'
                           ? 'hj-badge hj-badge-success'
-                          : 'hj-badge hj-badge-info'
+                          : plan.status === 'PAUSED'
+                            ? 'hj-badge hj-badge-warn'
+                            : 'hj-badge hj-badge-info'
                       }
                     >
                       {plan.status}
@@ -629,21 +713,49 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                   )}
                 </div>
 
-                {plan.status === 'ACTIVE' && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {plan.status === 'ACTIVE' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          activePlanFormId === plan.id
+                            ? setActivePlanFormId(null)
+                            : openTaskForm(plan.id)
+                        }
+                        className="hj-btn-secondary"
+                      >
+                        {activePlanFormId === plan.id
+                          ? 'Cancel'
+                          : '+ Add Routine Task'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handlePlanStatus(plan.id, 'PAUSED')}
+                        className="hj-btn-secondary"
+                      >
+                        Pause
+                      </button>
+                    </>
+                  )}
+                  {plan.status === 'PAUSED' && (
+                    <button
+                      type="button"
+                      onClick={() => void handlePlanStatus(plan.id, 'ACTIVE')}
+                      className="hj-btn-secondary"
+                    >
+                      Resume
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() =>
-                      activePlanFormId === plan.id
-                        ? setActivePlanFormId(null)
-                        : openTaskForm(plan.id)
-                    }
+                    onClick={() => void handleDeletePlan(plan.id)}
                     className="hj-btn-secondary"
+                    style={{ color: 'var(--hj-danger-text)' }}
                   >
-                    {activePlanFormId === plan.id
-                      ? 'Cancel'
-                      : '+ Add Routine Task'}
+                    Delete
                   </button>
-                )}
+                </div>
               </div>
 
               {activePlanFormId === plan.id && (
@@ -666,20 +778,18 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                     </div>
 
                     <div>
-                      <label className="hj-label">
-                        Day Number (1–{plan.durationDays})
-                      </label>
-                      <input
-                        className="hj-input"
-                        type="number"
-                        min={1}
-                        max={plan.durationDays}
-                        value={taskDayNumber}
+                      <label className="hj-label">Recurrence</label>
+                      <select
+                        className="hj-select"
+                        value={taskRecurrence}
                         onChange={(e) =>
-                          setTaskDayNumber(Number(e.target.value))
+                          setTaskRecurrence(e.target.value as RecurrenceType)
                         }
-                        required
-                      />
+                      >
+                        <option value="DAILY">DAILY</option>
+                        <option value="WEEKLY">WEEKLY</option>
+                        <option value="ONCE">ONCE</option>
+                      </select>
                     </div>
 
                     <div>
@@ -700,6 +810,40 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                         <option value="AFTERNOON">AFTERNOON</option>
                         <option value="EVENING">EVENING</option>
                       </select>
+                    </div>
+                  </div>
+
+                  <div className="hj-grid-2">
+                    <div>
+                      <label className="hj-label">
+                        Start Day (1–{plan.durationDays})
+                      </label>
+                      <input
+                        className="hj-input"
+                        type="number"
+                        min={1}
+                        max={plan.durationDays}
+                        value={taskDayNumber}
+                        onChange={(e) =>
+                          setTaskDayNumber(Number(e.target.value))
+                        }
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="hj-label">
+                        End Day (optional, default {plan.durationDays})
+                      </label>
+                      <input
+                        className="hj-input"
+                        type="number"
+                        min={taskDayNumber}
+                        max={plan.durationDays}
+                        value={taskEndDay}
+                        onChange={(e) => setTaskEndDay(e.target.value)}
+                        placeholder={String(plan.durationDays)}
+                      />
                     </div>
                   </div>
 
@@ -759,6 +903,7 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                         alignItems: 'center',
                         gap: '12px',
                         flexWrap: 'wrap',
+                        opacity: task.isActive ? 1 : 0.65,
                       }}
                     >
                       <div>
@@ -773,6 +918,7 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                           <span className={timeOfDayBadgeClass(task.timeOfDay)}>
                             {task.timeOfDay}
                           </span>
+                          <span className="hj-chip">{task.recurrence}</span>
                           <strong style={{ display: 'inline', marginTop: 0 }}>
                             {task.title}
                           </strong>
@@ -795,9 +941,13 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                           display: 'flex',
                           alignItems: 'center',
                           gap: '8px',
+                          flexWrap: 'wrap',
                         }}
                       >
-                        <span className="hj-chip">Day {task.dayNumber}</span>
+                        <span className="hj-chip">
+                          Day {task.dayNumber}
+                          {task.endDay ? `–${task.endDay}` : `–${plan.durationDays}`}
+                        </span>
                         <span
                           className={
                             completedCount > 0
@@ -807,6 +957,23 @@ function CustomerDetails({ customerId, onBack }: CustomerDetailsProps) {
                         >
                           {completedCount} completed
                         </span>
+                        <button
+                          type="button"
+                          className="hj-btn-secondary"
+                          onClick={() =>
+                            void handleToggleTask(task.id, !task.isActive)
+                          }
+                        >
+                          {task.isActive ? 'Pause' : 'Resume'}
+                        </button>
+                        <button
+                          type="button"
+                          className="hj-btn-secondary"
+                          style={{ color: 'var(--hj-danger-text)' }}
+                          onClick={() => void handleDeleteTask(task.id)}
+                        >
+                          Delete
+                        </button>
                       </div>
                     </div>
                   );
