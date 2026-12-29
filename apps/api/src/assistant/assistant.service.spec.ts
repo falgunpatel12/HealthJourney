@@ -167,4 +167,33 @@ describe('AssistantService', () => {
     expect(text).toContain('45-Day Intensive Recovery');
     expect(text).toContain('not medical advice');
   });
+
+  it('returns PROVIDER_FALLBACK when the LLM returns an empty response', async () => {
+    const { service } = createService(true, () => '   ');
+
+    const res = await service.ask(
+      'user-123',
+      'How does sleep schedule support recovery?',
+    );
+
+    expect(res.outcome).toBe('PROVIDER_FALLBACK');
+    expect(res.answer).toContain('approved wellness library');
+    expect(res.sources.length).toBeGreaterThan(0);
+  });
+
+  it('still answers from approved sources if fetching user context fails', async () => {
+    routinesMock.findAll.mockRejectedValueOnce(new Error('DB timeout'));
+    const { service } = createService(
+      true,
+      () => 'Consistent sleep helps recovery [sleep-and-recovery.md].',
+    );
+
+    const res = await service.ask(
+      'user-123',
+      'How does sleep schedule support recovery?',
+    );
+
+    expect(res.outcome).toBe('ANSWERED');
+    expect(res.answer).toContain('[sleep-and-recovery.md]');
+  });
 });

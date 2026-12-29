@@ -1,4 +1,4 @@
-﻿# HealthJourney - Personalized Care Management Platform
+# HealthJourney - Personalized Care Management Platform
 
 HealthJourney is an independent full-stack portfolio project that demonstrates how a personalized care-management platform can manage customer assessments, care plans, daily routines, and adherence analytics.
 
@@ -189,15 +189,25 @@ Never commit your actual `.env` file or share real credentials.
 
 Make sure PostgreSQL is running and the database exists.
 
-From the repository root:
+From the repository root, run migrations and generate the Prisma client:
 
 ```bash
 pnpm --filter api exec prisma migrate deploy
 pnpm --filter api exec prisma generate
+```
+
+The idempotent seed script (`apps/api/prisma/seed.ts`) refuses to run when `NODE_ENV=production` and requires explicit environment variables (with passwords of at least 12 characters and distinct admin/customer emails):
+
+```powershell
+# Windows PowerShell (local development only)
+$env:SEED_ADMIN_EMAIL="admin@example.com"
+$env:SEED_ADMIN_PASSWORD="your-strong-local-admin-password"
+$env:SEED_CUSTOMER_EMAIL="customer@example.com"
+$env:SEED_CUSTOMER_PASSWORD="your-strong-local-customer-password"
 pnpm db:seed
 ```
 
-The idempotent seed script creates a demo admin (`admin@healthjourney.com` / `Admin@12345`), a demo customer (`customer@healthjourney.com` / `Customer@12345`), a sample brand, assessment, care plan, and Day 1 routine tasks (override credentials via `SEED_ADMIN_PASSWORD` / `SEED_CUSTOMER_PASSWORD`).
+It creates the configured admin and customer accounts, a sample brand, assessment, care plan, and Day 1 routine tasks.
 
 ### 5. Start the backend
 
@@ -246,13 +256,13 @@ pnpm test:e2e
 - Role-based authorization (`UserRole` enum + `RolesGuard`) restricts administrative operations.
 - Ownership checks protect customer-specific resources.
 - Strict nested DTO validation (`ValidationPipe`) is applied to incoming requests.
-- Environment variables are used for sensitive configuration. **Always override `SEED_ADMIN_PASSWORD` and `JWT_SECRET` in any deployed environment.**
+- Environment variables are used for sensitive configuration. **Never commit `.env` files, and always use strong unique credentials for `SEED_ADMIN_PASSWORD`, `SEED_CUSTOMER_PASSWORD`, and `JWT_SECRET`.**
 
 ## Demo Access
 
-After running `pnpm db:seed`:
-- **Customer (Mobile app / API):** `customer@healthjourney.com` / `Customer@12345` *(or register a new account and submit an assessment in the **Assess** tab)*
-- **Admin (Admin dashboard):** `admin@healthjourney.com` / `Admin@12345` *(override via `SEED_ADMIN_PASSWORD` in production!)*
+After configuring your local `SEED_*` environment variables and running `pnpm db:seed`:
+- **Customer (Mobile app / API):** Sign in with the `SEED_CUSTOMER_EMAIL` and `SEED_CUSTOMER_PASSWORD` you configured *(or register a new account and submit an assessment in the **Assess** tab)*.
+- **Admin (Admin dashboard):** Sign in with the `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` you configured.
 
 ## Screenshots & Demo Video
 
@@ -277,7 +287,7 @@ After running `pnpm db:seed`:
 
 ## Deployment
 
-- **Backend + PostgreSQL (Render):** [render.yaml](render.yaml) builds with `pnpm install --frozen-lockfile --prod=false` so Nest/Prisma CLIs are available even when `NODE_ENV=production`. The Express app sets `trust proxy` to `1` so rate limiting tracks real client IPs behind Render's proxy. Set `CORS_ORIGIN` to your deployed admin URL and override `SEED_ADMIN_PASSWORD` before running `pnpm db:seed`.
+- **Backend + PostgreSQL (Render):** [render.yaml](render.yaml) builds with `pnpm install --frozen-lockfile --prod=false` so Nest/Prisma CLIs are available even when `NODE_ENV=production`. The Express app sets `trust proxy` to `1` so rate limiting tracks real client IPs behind Render's proxy. Set `CORS_ORIGIN` to your deployed admin URL and provide explicit `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_CUSTOMER_EMAIL`, and `SEED_CUSTOMER_PASSWORD` environment variables (outside `NODE_ENV=production`) when seeding via the External Database URL.
 - **Admin Dashboard (Vercel):** Deploy `apps/admin` with root directory `apps/admin` and set `VITE_API_URL` to your deployed API URL.
 
 ## Disclaimer

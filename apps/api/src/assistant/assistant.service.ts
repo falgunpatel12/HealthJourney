@@ -223,22 +223,40 @@ export class AssistantService {
     }));
 
     // 3. Minimal non-PII user context (never name, email, or userId).
-    const [activePlan, todayTasks, weeklyAdherence] = await Promise.all([
-      this.prisma.carePlan.findFirst({
-        where: { userId, status: 'ACTIVE' },
-        orderBy: { createdAt: 'desc' },
-        select: { title: true, durationDays: true },
-      }),
-      this.routinesService.findAll(userId),
-      this.analyticsService.getWeeklyAdherence(userId),
-    ]);
+    let activePlan: { title: string; durationDays: number } | null = null;
+    let todayTasks: { title: string }[] = [];
+    let weeklyAdherence: {
+      adherenceRate: number;
+      completedTasks: number;
+      totalTasks: number;
+    } | null = null;
+
+    try {
+      [activePlan, todayTasks, weeklyAdherence] = await Promise.all([
+        this.prisma.carePlan.findFirst({
+          where: { userId, status: 'ACTIVE' },
+          orderBy: { createdAt: 'desc' },
+          select: { title: true, durationDays: true },
+        }),
+        this.routinesService.findAll(userId),
+        this.analyticsService.getWeeklyAdherence(userId),
+      ]);
+    } catch (err: unknown) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'assistant_context_fetch_failed',
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
 
     // When ASSISTANT_ENABLED is false, return a grounded summary directly from approved articles without external API calls.
     if (!this.isEnabled()) {
       const top = matches[0].article;
-      const planLine = activePlan
-        ? ` Your active plan "${activePlan.title}" currently has ${todayTasks.length} task(s) scheduled today and ${weeklyAdherence.adherenceRate}% adherence over the last 7 days.`
-        : '';
+      const planLine =
+        activePlan && weeklyAdherence
+          ? ` Your active plan "${activePlan.title}" currently has ${todayTasks.length} task(s) scheduled today and ${weeklyAdherence.adherenceRate}% adherence over the last 7 days.`
+          : '';
 
       this.logger.log(
         JSON.stringify({
@@ -279,7 +297,9 @@ export class AssistantService {
         ? `Active care plan: ${activePlan.title} (${activePlan.durationDays} days)`
         : 'Active care plan: None',
       `Tasks due today: ${todayTasks.map((t) => t.title).join(', ') || 'None'}`,
-      `7-day adherence: ${weeklyAdherence.adherenceRate}% (${weeklyAdherence.completedTasks}/${weeklyAdherence.totalTasks})`,
+      weeklyAdherence
+        ? `7-day adherence: ${weeklyAdherence.adherenceRate}% (${weeklyAdherence.completedTasks}/${weeklyAdherence.totalTasks})`
+        : '7-day adherence: Unavailable',
     ].join('\n');
 
     const userPrompt = [
@@ -303,6 +323,27 @@ export class AssistantService {
         maxTokens: 350,
       });
 
+      const trimmedAnswer = output.text?.trim() ?? '';
+      if (!trimmedAnswer) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'assistant_ask',
+            outcome: 'PROVIDER_FALLBACK',
+            reason: 'empty_response',
+            sourceIds: matches.map((m) => m.article.id),
+          }),
+        );
+
+        return {
+          answer:
+            'I could not reach the AI assistant right now. Based on our approved wellness library: ' +
+            matches[0].article.content,
+          sources,
+          disclaimer: WELLNESS_DISCLAIMER,
+          outcome: 'PROVIDER_FALLBACK',
+        };
+      }
+
       this.logger.log(
         JSON.stringify({
           event: 'assistant_ask',
@@ -312,7 +353,7 @@ export class AssistantService {
       );
 
       return {
-        answer: output.text.trim(),
+        answer: trimmedAnswer,
         sources,
         disclaimer: WELLNESS_DISCLAIMER,
         outcome: 'ANSWERED',

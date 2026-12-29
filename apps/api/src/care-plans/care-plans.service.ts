@@ -2,16 +2,55 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import { CarePlanStatus, RoutineRecurrence, TimeOfDay } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCarePlanDto } from './dto/create-care-plan.dto';
 import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 
+const EXPIRY_INTERVAL_MS = 15 * 60 * 1000;
+
 @Injectable()
-export class CarePlansService {
+export class CarePlansService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(CarePlansService.name);
+  private expiryTimer: ReturnType<typeof setInterval> | null = null;
+
   constructor(private prisma: PrismaService) {}
+
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test') {
+      return;
+    }
+
+    void this.expireOverduePlans().catch((err: unknown) => {
+      this.logger.warn(
+        `Initial care-plan expiry sweep failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+
+    this.expiryTimer = setInterval(() => {
+      void this.expireOverduePlans().catch((err: unknown) => {
+        this.logger.warn(
+          `Scheduled care-plan expiry sweep failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }, EXPIRY_INTERVAL_MS);
+
+    if (typeof this.expiryTimer.unref === 'function') {
+      this.expiryTimer.unref();
+    }
+  }
+
+  onModuleDestroy() {
+    if (this.expiryTimer) {
+      clearInterval(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+  }
 
   /**
    * Mark any ACTIVE care plan whose endDate has passed as COMPLETED.
@@ -171,35 +210,51 @@ export class CarePlansService {
   }
 
   async update(id: string, data: UpdateCarePlanDto) {
-    const existing = await this.prisma.carePlan.findUnique({
-      where: { id },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.carePlan.findUnique({
+        where: { id },
+      });
 
-    if (!existing) {
-      throw new NotFoundException('Care plan not found');
-    }
+      if (!existing) {
+        throw new NotFoundException('Care plan not found');
+      }
 
-    const durationDays = data.durationDays ?? existing.durationDays;
-    let endDate = existing.endDate;
+      const durationDays = data.durationDays ?? existing.durationDays;
+      let endDate = existing.endDate;
 
-    if (data.durationDays !== undefined) {
-      endDate = new Date(existing.startDate);
-      endDate.setUTCDate(endDate.getUTCDate() + data.durationDays);
-    }
+      if (data.durationDays !== undefined) {
+        const activeTasks = await tx.routineTask.findMany({
+          where: { carePlanId: id, isActive: true },
+          select: { title: true, dayNumber: true, endDay: true },
+        });
 
-    return this.prisma.carePlan.update({
-      where: { id },
-      data: {
-        ...(data.title !== undefined ? { title: data.title } : {}),
-        ...(data.description !== undefined
-          ? { description: data.description }
-          : {}),
-        ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.durationDays !== undefined ? { durationDays, endDate } : {}),
-      },
-      include: {
-        brand: { select: { name: true, slug: true } },
-      },
+        for (const task of activeTasks) {
+          const maxTaskDay = task.endDay ?? task.dayNumber;
+          if (task.dayNumber > durationDays || maxTaskDay > durationDays) {
+            throw new BadRequestException(
+              `Cannot shorten care plan to ${durationDays} days because active task "${task.title}" runs through Day ${maxTaskDay}.`,
+            );
+          }
+        }
+
+        endDate = new Date(existing.startDate);
+        endDate.setUTCDate(endDate.getUTCDate() + data.durationDays);
+      }
+
+      return tx.carePlan.update({
+        where: { id },
+        data: {
+          ...(data.title !== undefined ? { title: data.title } : {}),
+          ...(data.description !== undefined
+            ? { description: data.description }
+            : {}),
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.durationDays !== undefined ? { durationDays, endDate } : {}),
+        },
+        include: {
+          brand: { select: { name: true, slug: true } },
+        },
+      });
     });
   }
 

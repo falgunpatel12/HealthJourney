@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CarePlansService } from './care-plans.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -16,7 +20,11 @@ describe('CarePlansService', () => {
       updateMany: jest.fn(),
       delete: jest.fn(),
     },
-    routineTask: { createMany: jest.fn(), deleteMany: jest.fn() },
+    routineTask: {
+      findMany: jest.fn(),
+      createMany: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     routineCompletion: { deleteMany: jest.fn() },
     $transaction: jest.fn(),
   };
@@ -97,5 +105,43 @@ describe('CarePlansService', () => {
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(prismaMock.routineTask.createMany).toHaveBeenCalledTimes(1);
     expect(result?.id).toBe('plan-1');
+  });
+
+  it('rejects shortening care plan duration when active tasks exceed new durationDays', async () => {
+    prismaMock.carePlan.findUnique.mockResolvedValue({
+      id: 'plan-1',
+      durationDays: 30,
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+      endDate: new Date('2026-12-31T00:00:00.000Z'),
+    });
+    prismaMock.routineTask.findMany.mockResolvedValue([
+      { title: 'Week 3 Check', dayNumber: 15, endDay: 21 },
+    ]);
+
+    await expect(
+      service.update('plan-1', { durationDays: 14 }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prismaMock.carePlan.update).not.toHaveBeenCalled();
+  });
+
+  it('allows shortening care plan duration inside a transaction when active tasks fit', async () => {
+    prismaMock.carePlan.findUnique.mockResolvedValue({
+      id: 'plan-1',
+      durationDays: 30,
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+      endDate: new Date('2026-12-31T00:00:00.000Z'),
+    });
+    prismaMock.routineTask.findMany.mockResolvedValue([
+      { title: 'Morning Walk', dayNumber: 1, endDay: 14 },
+    ]);
+    prismaMock.carePlan.update.mockResolvedValue({
+      id: 'plan-1',
+      durationDays: 14,
+    });
+
+    const updated = await service.update('plan-1', { durationDays: 14 });
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    expect(updated.durationDays).toBe(14);
   });
 });

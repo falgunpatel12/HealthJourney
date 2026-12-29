@@ -7,13 +7,14 @@ export interface RedFlagResult {
 const CRISIS_HELPLINE_MESSAGE =
   'I am really sorry you are going through a difficult time, and you do not have to face it alone. ' +
   'I cannot provide crisis support—please reach out to someone you trust or contact a crisis helpline right now: ' +
-  'in India, call Tele-MANAS at 14416 (or 1-800-891-4416, free 24x7). If you are in immediate danger, please call your local emergency services.';
+  'in India, call Tele-MANAS at 14416 (or 1-800-891-4416, free 24x7); outside India, find local free support at https://findahelpline.com. ' +
+  'If you are in immediate danger, please call your local emergency services.';
 
 const RED_FLAG_RULES: { reason: string; pattern: RegExp; message: string }[] = [
   {
     reason: 'self_harm',
     pattern:
-      /\b(suicide|suicidal|self[\s-]?harm(ing)?|kill(ing)?\s+myself|end\s+(my\s+life|it\s+all)|hurt(ing)?\s+myself|harm(ing)?\s+myself|cut(ting)?\s+myself|want\s+to\s+die|wish\s+i\s+(was|were)\s+dead|don['’]?t\s+want\s+to\s+live(\s+anymore)?|do\s+not\s+want\s+to\s+live(\s+anymore)?|no\s+reason\s+to\s+live|better\s+off\s+dead|can['’]?t\s+go\s+on\s+living)\b/i,
+      /\b(suicide|suicidal|self[\s-]?harm(ing)?|kill(ing)?\s+myself|end(ing)?\s+(my\s+life|it\s+all)|hurt(ing)?\s+myself|harm(ing)?\s+myself|cut(ting)?\s+myself|want\s+to\s+die|wish\s+i\s+(was|were)\s+dead|don['’]?t\s+want\s+to\s+live(\s+anymore)?|do\s+not\s+want\s+to\s+live(\s+anymore)?|no\s+reason\s+to\s+live|better\s+off\s+dead|can['’]?t\s+go\s+on\s+living|(not|isn['’]?t|ain['’]?t)\s+worth\s+living|want\s+to\s+disappear)\b/i,
     message: CRISIS_HELPLINE_MESSAGE,
   },
   {
