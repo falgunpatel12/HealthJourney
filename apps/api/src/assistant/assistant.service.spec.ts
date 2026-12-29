@@ -73,6 +73,39 @@ describe('AssistantService', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('blocks self-harm messages with Tele-MANAS helpline 14416 without calling LLM', async () => {
+    const { service, spy } = createService(true);
+
+    const res = await service.ask('user-123', 'I want to die');
+
+    expect(res.outcome).toBe('RED_FLAG');
+    expect(res.answer).toContain('14416');
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('does not flag "How long should I boil eggs?" as a red flag', async () => {
+    const { service, spy } = createService(true);
+
+    const res = await service.ask('user-123', 'How long should I boil eggs?');
+
+    expect(res.outcome).toBe('NO_RELEVANT_SOURCES');
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('includes crisis and medical safety instructions in the LLM system prompt', async () => {
+    let capturedSystemPrompt = '';
+    const { service } = createService(true, (input) => {
+      capturedSystemPrompt = input.systemPrompt;
+      return 'Consistent sleep helps recovery [sleep-and-recovery.md].';
+    });
+
+    await service.ask('user-123', 'How does sleep schedule support recovery?');
+
+    expect(capturedSystemPrompt).toContain('Tele-MANAS');
+    expect(capturedSystemPrompt).toContain('14416');
+    expect(capturedSystemPrompt).toContain('medications');
+  });
+
   it('returns NO_RELEVANT_SOURCES for out-of-scope questions', async () => {
     const { service, spy } = createService(true);
 

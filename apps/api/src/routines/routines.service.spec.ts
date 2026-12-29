@@ -138,4 +138,22 @@ describe('RoutinesService', () => {
       }),
     );
   });
+
+  it('soft-deletes a routine task by setting isActive: false without deleting completions', async () => {
+    prismaMock.routineTask.findUnique.mockResolvedValue({ id: 'task-1' });
+    prismaMock.routineTask.update.mockResolvedValue({
+      id: 'task-1',
+      isActive: false,
+    });
+
+    const result = await service.remove('task-1');
+
+    expect(result).toEqual({ deleted: true, id: 'task-1' });
+    expect(prismaMock.routineTask.update).toHaveBeenCalledWith({
+      where: { id: 'task-1' },
+      data: { isActive: false },
+    });
+    expect(prismaMock.routineCompletion.deleteMany).not.toHaveBeenCalled();
+    expect(prismaMock.routineTask.delete).not.toHaveBeenCalled();
+  });
 });

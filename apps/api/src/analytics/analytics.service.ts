@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CarePlanStatus } from '@prisma/client';
+import { CarePlanStatus, RoutineRecurrence } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   addDaysToDateKey,
@@ -22,6 +22,32 @@ export class AnalyticsService {
     });
   }
 
+  private shouldCountTaskOnDateKey(
+    task: {
+      isActive?: boolean;
+      updatedAt?: Date;
+      dayNumber: number;
+      endDay?: number | null;
+      recurrence: RoutineRecurrence;
+      createdAt?: Date;
+    },
+    carePlan: { startDate: Date; endDate: Date | null; durationDays: number },
+    dateKey: string,
+    isCompleted: boolean,
+  ): boolean {
+    if (!isTaskDueOnDateKey(task, carePlan, dateKey)) {
+      return false;
+    }
+
+    if (task.isActive === false && !isCompleted) {
+      if (!task.updatedAt || dateKey >= getIndiaDateKey(task.updatedAt)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   async getCustomerAdherence(userId: string) {
     await this.expireOverduePlans();
 
@@ -33,7 +59,7 @@ export class AnalyticsService {
         dayNumber: { gte: 1 },
         carePlan: {
           userId,
-          status: 'ACTIVE',
+          status: { in: [CarePlanStatus.ACTIVE, CarePlanStatus.COMPLETED] },
         },
       },
       include: {
@@ -92,10 +118,9 @@ export class AnalyticsService {
 
     const tasks = await this.prisma.routineTask.findMany({
       where: {
-        isActive: true,
         carePlan: {
           userId,
-          status: 'ACTIVE',
+          status: { in: [CarePlanStatus.ACTIVE, CarePlanStatus.COMPLETED] },
         },
       },
       include: {
@@ -132,17 +157,24 @@ export class AnalyticsService {
 
     for (const day of dailyProgress) {
       for (const task of tasks) {
-        if (!isTaskDueOnDateKey(task, task.carePlan, day.date)) {
-          continue;
-        }
-
-        day.totalTasks += 1;
-
         const completed = task.completions.some(
           (completion) =>
             completion.isCompleted &&
             completion.completedDate.toISOString().slice(0, 10) === day.date,
         );
+
+        if (
+          !this.shouldCountTaskOnDateKey(
+            task,
+            task.carePlan,
+            day.date,
+            completed,
+          )
+        ) {
+          continue;
+        }
+
+        day.totalTasks += 1;
 
         if (completed) {
           day.completedTasks += 1;
@@ -219,15 +251,17 @@ export class AnalyticsService {
 
       this.prisma.routineTask.findMany({
         where: {
-          isActive: true,
           carePlan: {
-            status: 'ACTIVE',
+            status: { in: [CarePlanStatus.ACTIVE, CarePlanStatus.COMPLETED] },
           },
         },
         select: {
           dayNumber: true,
           endDay: true,
           recurrence: true,
+          isActive: true,
+          createdAt: true,
+          updatedAt: true,
           carePlan: {
             select: {
               startDate: true,
@@ -251,7 +285,9 @@ export class AnalyticsService {
       }),
     ]);
 
-    const activeRoutineTasks = routineTasks.length;
+    const activeRoutineTasks = routineTasks.filter(
+      (task) => task.isActive !== false,
+    ).length;
     let dueRoutineTasks = 0;
     let completedRoutineTasks = 0;
 
@@ -261,9 +297,17 @@ export class AnalyticsService {
       );
 
       for (const dateKey of dateKeys) {
-        if (isTaskDueOnDateKey(task, task.carePlan, dateKey)) {
+        const isCompleted = completedDateKeys.has(dateKey);
+        if (
+          this.shouldCountTaskOnDateKey(
+            task,
+            task.carePlan,
+            dateKey,
+            isCompleted,
+          )
+        ) {
           dueRoutineTasks += 1;
-          if (completedDateKeys.has(dateKey)) {
+          if (isCompleted) {
             completedRoutineTasks += 1;
           }
         }

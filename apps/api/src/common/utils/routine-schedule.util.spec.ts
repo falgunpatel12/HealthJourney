@@ -1,5 +1,8 @@
 import { RoutineRecurrence } from '@prisma/client';
-import { isTaskDueOnDay } from './routine-schedule.util';
+import {
+  dateKeyToUtcDate,
+} from './date.util';
+import { isTaskDueOnDateKey, isTaskDueOnDay } from './routine-schedule.util';
 
 describe('isTaskDueOnDay', () => {
   it('ONCE task is due only on its exact start day', () => {
@@ -28,5 +31,24 @@ describe('isTaskDueOnDay', () => {
     expect(isTaskDueOnDay(task, 8, 30)).toBe(true);
     expect(isTaskDueOnDay(task, 15, 30)).toBe(true);
     expect(isTaskDueOnDay(task, 31, 30)).toBe(false);
+  });
+});
+
+describe('isTaskDueOnDateKey', () => {
+  it('does not count a task as due before its createdAt date', () => {
+    const plan = {
+      startDate: dateKeyToUtcDate('2026-12-20'),
+      endDate: dateKeyToUtcDate('2027-01-19'),
+      durationDays: 30,
+    };
+    const task = {
+      dayNumber: 1,
+      recurrence: RoutineRecurrence.DAILY,
+      createdAt: new Date('2026-12-25T10:00:00.000Z'),
+    };
+
+    expect(isTaskDueOnDateKey(task, plan, '2026-12-24')).toBe(false);
+    expect(isTaskDueOnDateKey(task, plan, '2026-12-25')).toBe(true);
+    expect(isTaskDueOnDateKey(task, plan, '2026-12-26')).toBe(true);
   });
 });

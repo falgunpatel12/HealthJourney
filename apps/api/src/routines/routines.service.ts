@@ -130,9 +130,9 @@ export class RoutinesService {
       throw new NotFoundException('Routine task not found');
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.routineCompletion.deleteMany({ where: { routineTaskId: id } });
-      await tx.routineTask.delete({ where: { id } });
+    await this.prisma.routineTask.update({
+      where: { id },
+      data: { isActive: false },
     });
 
     return { deleted: true, id };

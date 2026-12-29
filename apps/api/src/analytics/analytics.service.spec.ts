@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { RoutineRecurrence } from '@prisma/client';
+import { CarePlanStatus, RoutineRecurrence } from '@prisma/client';
 import { AnalyticsService } from './analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -105,5 +105,118 @@ describe('AnalyticsService', () => {
       pendingTasks: 0,
       adherenceRate: 100,
     });
+  });
+
+  it('does not count newly created tasks as missed on earlier days in weekly adherence', async () => {
+    const todayKey = getIndiaDateKey();
+    const sixDaysAgoKey = addDaysToDateKey(todayKey, -6);
+
+    prismaMock.routineTask.findMany.mockResolvedValue([
+      {
+        id: 't-new',
+        isActive: true,
+        dayNumber: 1,
+        endDay: null,
+        recurrence: RoutineRecurrence.DAILY,
+        createdAt: dateKeyToUtcDate(todayKey),
+        updatedAt: dateKeyToUtcDate(todayKey),
+        carePlan: {
+          startDate: dateKeyToUtcDate(sixDaysAgoKey),
+          endDate: null,
+          durationDays: 30,
+        },
+        completions: [],
+      },
+    ]);
+
+    const weekly = await service.getWeeklyAdherence('user-1');
+
+    expect(weekly.totalTasks).toBe(1);
+    expect(weekly.completedTasks).toBe(0);
+    expect(weekly.pendingTasks).toBe(1);
+  });
+
+  it('preserves historical completions for soft-deleted tasks without counting future days as missed', async () => {
+    const todayKey = getIndiaDateKey();
+    const twoDaysAgoKey = addDaysToDateKey(todayKey, -2);
+    const yesterdayKey = addDaysToDateKey(todayKey, -1);
+
+    prismaMock.routineTask.findMany.mockResolvedValue([
+      {
+        id: 't-deleted',
+        isActive: false,
+        dayNumber: 1,
+        endDay: null,
+        recurrence: RoutineRecurrence.DAILY,
+        createdAt: dateKeyToUtcDate(twoDaysAgoKey),
+        updatedAt: dateKeyToUtcDate(yesterdayKey),
+        carePlan: {
+          startDate: dateKeyToUtcDate(twoDaysAgoKey),
+          endDate: null,
+          durationDays: 30,
+        },
+        completions: [
+          {
+            isCompleted: true,
+            completedDate: dateKeyToUtcDate(twoDaysAgoKey),
+          },
+        ],
+      },
+    ]);
+
+    const weekly = await service.getWeeklyAdherence('user-1');
+
+    expect(weekly.totalTasks).toBe(1);
+    expect(weekly.completedTasks).toBe(1);
+    expect(weekly.adherenceRate).toBe(100);
+  });
+
+  it('includes COMPLETED care plans for the dates they were running', async () => {
+    const todayKey = getIndiaDateKey();
+    const threeDaysAgoKey = addDaysToDateKey(todayKey, -3);
+    const yesterdayKey = addDaysToDateKey(todayKey, -1);
+
+    prismaMock.routineTask.findMany.mockResolvedValue([
+      {
+        id: 't-completed-plan',
+        isActive: true,
+        dayNumber: 1,
+        endDay: null,
+        recurrence: RoutineRecurrence.DAILY,
+        createdAt: dateKeyToUtcDate(threeDaysAgoKey),
+        updatedAt: dateKeyToUtcDate(threeDaysAgoKey),
+        carePlan: {
+          startDate: dateKeyToUtcDate(threeDaysAgoKey),
+          endDate: dateKeyToUtcDate(yesterdayKey),
+          durationDays: 3,
+        },
+        completions: [
+          {
+            isCompleted: true,
+            completedDate: dateKeyToUtcDate(threeDaysAgoKey),
+          },
+          {
+            isCompleted: true,
+            completedDate: dateKeyToUtcDate(yesterdayKey),
+          },
+        ],
+      },
+    ]);
+
+    const weekly = await service.getWeeklyAdherence('user-1');
+
+    expect(prismaMock.routineTask.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          carePlan: {
+            userId: 'user-1',
+            status: { in: [CarePlanStatus.ACTIVE, CarePlanStatus.COMPLETED] },
+          },
+        }),
+      }),
+    );
+    expect(weekly.totalTasks).toBe(3);
+    expect(weekly.completedTasks).toBe(2);
+    expect(weekly.adherenceRate).toBe(67);
   });
 });
