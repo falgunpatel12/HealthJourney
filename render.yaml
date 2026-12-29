@@ -4,10 +4,13 @@ services:
     name: healthjourney-api
     runtime: node
     plan: free
+    autoDeployTrigger: checksPass
     healthCheckPath: /health
     buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter api exec prisma generate && pnpm --filter api build
     startCommand: pnpm --filter api exec prisma migrate deploy && pnpm --filter api start:prod
     envVars:
+      - key: NODE_VERSION
+        value: 24
       - key: NODE_ENV
         value: production
       - key: PORT
@@ -24,3 +27,4 @@ services:
 databases:
   - name: healthjourney-db
     plan: free
+    autoDeployTrigger: checksPass
