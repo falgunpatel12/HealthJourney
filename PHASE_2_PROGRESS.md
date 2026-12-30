@@ -10,7 +10,7 @@
 - [x] **Milestone 2 — Knowledge Base Database Foundation (pgvector)** *(Completed)*
 - [x] **Milestone 3 — Chunking & Ingestion Pipeline** *(Completed)*
 - [x] **Milestone 4 — Hybrid Vector Retrieval & Ranking** *(Completed)*
-- [ ] **Milestone 5 — Admin Knowledge Management APIs** *(Pending)*
+- [x] **Milestone 5 — Admin Knowledge Management APIs** *(Completed)*
 - [ ] **Milestone 6 — AI Care Coach & Citation Integration** *(Pending)*
 - [ ] **Milestone 7 — Admin Dashboard Knowledge Management UI** *(Pending — scheduled after backend APIs)*
 - [ ] **Milestone 8 — Testing, Security & Performance Verification** *(Pending)*
@@ -75,3 +75,13 @@
   - Enriches short follow-ups with up to 2 bounded recent turns (`MAX_FOLLOWUP_CONTEXT_CHARS = 280`), excluding personal-record turns.
 - **Verification (Node `v24.24.0`):**
   - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit tests (`31/31` suites, `217/217` tests), API E2E tests (`6/6` suites, `13/13` tests), Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
+
+### Milestone 5 — Admin Knowledge Management APIs (COMPLETED)
+- **Module & endpoints (`KnowledgeManagementModule`):**
+  - Created `apps/api/src/knowledge-management/knowledge-management.module.ts`, `knowledge-management.controller.ts`, `knowledge-management.service.ts`, and validated DTOs (`CreateKnowledgeDocumentDto`, `UpdateKnowledgeDocumentDto`, `UpdateKnowledgeStatusDto`, `ListKnowledgeQueryDto`, `IngestKnowledgeDto`); registered in `AppModule`.
+  - Implemented `/admin/knowledge` endpoints: `POST /admin/knowledge`, `GET /admin/knowledge`, `GET /admin/knowledge/:id`, `PATCH /admin/knowledge/:id`, `PATCH /admin/knowledge/:id/status`, `DELETE /admin/knowledge/:id`, `POST /admin/knowledge/:id/ingest`, and `POST /admin/knowledge/:id/reindex`.
+- **Security, validation & stale-chunk safety:**
+  - Protected all endpoints with `JwtAuthGuard` + `RolesGuard` + `@Roles('ADMIN')` (`401` unauthenticated, `403` non-admin); derives `createdBy` from `req.user.userId`; strict Prisma `select` never exposes `embedding` vectors.
+  - Defaults new documents to `DRAFT` (`isActive: false`); enforces `409 Conflict` on duplicate slugs; validates status transitions; deletes stale `KnowledgeChunk` rows atomically in `$transaction` when title/content changes; delegates ingestion to `KnowledgeIngestionService`.
+- **Verification (Node `v24.24.0`):**
+  - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit tests (`32/32` suites, `223/223` tests), API E2E tests (`7/7` suites, `15/15` tests), Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.

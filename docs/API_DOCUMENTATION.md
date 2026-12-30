@@ -305,3 +305,48 @@ Preserved for backward compatibility.
 - **Throttle:** 15 requests / 60s
 - **Body (`AskAssistantDto`):** `{ question: string }` (trimmed, 3–500 chars)
 - **Response (`201`):** `{ answer, sources, disclaimer, outcome }`
+
+---
+
+## 7. Admin Knowledge Management (`/admin/knowledge`)
+
+All endpoints require `Authorization: Bearer <token>` (`JwtAuthGuard`) **and** `ADMIN` role (`RolesGuard`). Unauthenticated requests return `401`; non-admin authenticated users receive `403`. Raw `embedding` vectors are never returned in API responses.
+
+### `POST /admin/knowledge`
+Create a knowledge document. New documents default to `status: "DRAFT"` and `isActive: false`; `createdBy` is derived from `req.user.userId`.
+- **Body (`CreateKnowledgeDocumentDto`):**
+  - `title`: string (1–200 chars)
+  - `slug`: unique lowercase slug (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, 2–120 chars)
+  - `content`: string (1–50,000 chars)
+  - `source`: string (1–200 chars)
+  - `topic`: string (1–80 chars, normalized lowercase)
+  - `sourceType` *(optional)*: `"MARKDOWN" | "TEXT" | "GUIDE"` (default `"MARKDOWN"`)
+  - `metadata` *(optional)*: JSON object
+- **Responses:** `201` with document summary (`chunkCount: 0`); `400` invalid input; `409` duplicate slug.
+
+### `GET /admin/knowledge`
+List knowledge documents ordered by `updatedAt DESC`.
+- **Query (`ListKnowledgeQueryDto`):** `page` (min `1`, default `1`), `limit` (`1..50`, default `20`), `search` (title/slug substring), `status`, `sourceType`, `topic`, `isActive` (`true | false`).
+- **Response (`200`):** `{ items: [...], pagination: { page, limit, total, totalPages } }`.
+
+### `GET /admin/knowledge/:id`
+Retrieve document details and ordered chunk metadata (without `embedding` vectors).
+- **Responses:** `200` document + `chunks` + `chunkCount`; `404` if not found.
+
+### `PATCH /admin/knowledge/:id`
+Update document fields (`title`, `slug`, `content`, `source`, `topic`, `sourceType`, `metadata`).
+- **Chunk invalidation:** If `title` or `content` changes (`contentHash` differs), all existing `KnowledgeChunk` rows for the document are deleted atomically in a transaction (`chunksInvalidated: true`) so stale chunks cannot be retrieved.
+- **Responses:** `200` updated summary; `400` empty body/invalid input; `404` not found; `409` duplicate slug.
+
+### `PATCH /admin/knowledge/:id/status`
+Update document lifecycle state (`status` and `isActive`).
+- **Permitted transitions:** `DRAFT -> DRAFT | ACTIVE | ARCHIVED`, `ACTIVE -> ACTIVE | DRAFT | ARCHIVED`, `ARCHIVED -> ARCHIVED | DRAFT`. Setting `isActive: true` on `DRAFT` or `ARCHIVED` is rejected (`400`).
+- **Responses:** `200` updated summary; `400` invalid transition; `404` not found.
+
+### `DELETE /admin/knowledge/:id`
+Delete a knowledge document and cascade-delete its `KnowledgeChunk` rows.
+- **Responses:** `200` `{ deleted: true, id }`; `404` not found.
+
+### `POST /admin/knowledge/:id/ingest` & `POST /admin/knowledge/:id/reindex`
+Trigger `KnowledgeIngestionService` for an `ACTIVE` (`isActive: true`) document. `POST /admin/knowledge/:id/ingest` accepts `{ forceReindex?: boolean }` (default `false`); `POST /admin/knowledge/:id/reindex` forces full re-embedding (`forceReindex: true`).
+- **Responses:** `200` ingestion summary (`INDEXED` or `UNCHANGED`); `400` if document is `DRAFT`, `ARCHIVED`, or inactive; `404` not found; `503` if embedding provider fails (existing valid chunks preserved).

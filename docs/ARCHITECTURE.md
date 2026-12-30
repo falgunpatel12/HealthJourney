@@ -52,8 +52,10 @@ flowchart TD
   AppModule --> RoutinesModule
   AppModule --> AnalyticsModule
   AppModule --> AssistantModule
+  AppModule --> KnowledgeManagementModule
 
   AssessmentsModule -->|"explainAssessmentScore"| AssistantModule
+  KnowledgeManagementModule -->|"KnowledgeIngestionService"| AssistantModule
   AssistantModule -->|"RoutinesService.findAll"| RoutinesModule
   AssistantModule -->|"AnalyticsService.getWeeklyAdherence"| AnalyticsModule
 

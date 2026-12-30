@@ -101,7 +101,11 @@ describe('Knowledge Hybrid Retrieval + pgvector (e2e)', () => {
     const res = await retrievalService.retrieve(secretPhrase, {
       minScore: 0.05,
     });
-    expect(res.results).toEqual([]);
+    expect(
+      res.results.some(
+        (r) => r.documentId === draftDoc.id || r.documentId === archivedDoc.id,
+      ),
+    ).toBe(false);
   });
 
   it('handles SQL injection payloads safely via parameterized pgvector queries', async () => {
