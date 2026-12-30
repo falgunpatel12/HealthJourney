@@ -98,6 +98,10 @@ flowchart TD
     - `titleTopicScore` = stop-word-filtered token overlap against `title + topic` (weight `0.15`)
     - `finalScore = 0.65 * semanticScore + 0.20 * keywordScore + 0.15 * titleTopicScore`
   - **Filtering, Diversity & Determinism:** Applies `DEFAULT_RELEVANCE_THRESHOLD = 0.22`, breaks ties deterministically (`finalScore DESC, semanticScore DESC, slug ASC, chunkIndex ASC`), deduplicates exact hashes and near-duplicates (`Jaccard >= 0.85`), and caps results at `MAX_CHUNKS_PER_DOCUMENT = 2` and `DEFAULT_RESULT_LIMIT = 4`.
+- **Care Coach Retrieval & Citation Integration (`ConversationChatService`):**
+  - Runs pre-LLM `detectRedFlag` first; for safe queries, loads recent history + `CareContextBuilder` in parallel, then invokes `KnowledgeRetrievalService.retrieve(content, { recentMessages: history })`.
+  - Formats retrieved chunks inside XML-escaped `<reference_sources>` blocks (excluding internal DB IDs and retrieval scores from the LLM prompt), treating retrieved content as untrusted data.
+  - Persists deduplicated structured citations (`{ documentId, chunkId, title, source, topic, excerpt }`) in `Message.sources` (`Json?`) for `COMPLETED` non-blocked replies, and clears `sources: []` on `RED_FLAG` or post-LLM safety blocks.
 
 ---
 

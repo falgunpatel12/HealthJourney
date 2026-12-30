@@ -80,7 +80,10 @@ export function MessageBubble({ message }: MessageBubbleProps) {
           <View style={styles.sourcesBox}>
             <Text style={styles.sourcesTitle}>Sources</Text>
             {message.sources.map((src) => (
-              <Text key={`${src.source}-${src.title}`} style={styles.sourceItem}>
+              <Text
+                key={src.chunkId ?? src.documentId ?? `${src.source}-${src.title}`}
+                style={styles.sourceItem}
+              >
                 • {src.title} ({src.source})
               </Text>
             ))}

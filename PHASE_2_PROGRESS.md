@@ -11,7 +11,7 @@
 - [x] **Milestone 3 — Chunking & Ingestion Pipeline** *(Completed)*
 - [x] **Milestone 4 — Hybrid Vector Retrieval & Ranking** *(Completed)*
 - [x] **Milestone 5 — Admin Knowledge Management APIs** *(Completed)*
-- [ ] **Milestone 6 — AI Care Coach & Citation Integration** *(Pending)*
+- [x] **Milestone 6 — AI Care Coach & Citation Integration** *(Completed)*
 - [ ] **Milestone 7 — Admin Dashboard Knowledge Management UI** *(Pending — scheduled after backend APIs)*
 - [ ] **Milestone 8 — Testing, Security & Performance Verification** *(Pending)*
 - [ ] **Milestone 9 — Documentation & Release** *(Pending)*
@@ -85,3 +85,15 @@
   - Defaults new documents to `DRAFT` (`isActive: false`); enforces `409 Conflict` on duplicate slugs; validates status transitions; deletes stale `KnowledgeChunk` rows atomically in `$transaction` when title/content changes; delegates ingestion to `KnowledgeIngestionService`.
 - **Verification (Node `v24.24.0`):**
   - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit tests (`32/32` suites, `223/223` tests), API E2E tests (`7/7` suites, `15/15` tests), Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
+
+### Milestone 6 — AI Care Coach & Citation Integration (COMPLETED)
+- **Care Coach retrieval integration (`ConversationChatService`):**
+  - Replaced static `retrieveWellnessArticles` calls in `ConversationChatService` with `KnowledgeRetrievalService.retrieve(content, { recentMessages: history })`.
+  - Respects personal-record intent skipping, follow-up query enrichment, and degrades gracefully to `sources: []` if the embedding/retrieval service is temporarily unavailable.
+- **Structured prompt & safety (`care-prompt.builder.ts`):**
+  - Updated `formatReferenceSources` and `CARE_COACH_SYSTEM_PROMPT` to format `RetrievedKnowledgeChunk` items inside XML-escaped `<reference_sources>` blocks without exposing internal database IDs or retrieval scores to the LLM or end user.
+- **Citation persistence & mobile compatibility:**
+  - Persists deduplicated structured citations (`{ documentId, chunkId, title, source, topic, excerpt }`) in `Message.sources` (`Json?`, no schema migration required) for `COMPLETED` non-blocked replies, and clears `sources: []` on `RED_FLAG` or post-LLM safety blocks.
+  - Extended mobile `ConversationSource` type and `MessageBubble` React key (`chunkId ?? documentId ?? fallback`) while preserving existing UI rendering.
+- **Verification (Node `v24.24.0`):**
+  - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit tests (`32/32` suites, `225/225` tests), API E2E tests (`8/8` suites, `16/16` tests), Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.

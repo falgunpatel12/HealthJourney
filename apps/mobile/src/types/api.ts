@@ -105,8 +105,12 @@ export interface PaginationMeta {
 }
 
 export interface ConversationSource {
+  documentId?: string;
+  chunkId?: string;
   title: string;
   source: string;
+  topic?: string;
+  excerpt?: string;
 }
 
 export interface ConversationLastMessage {

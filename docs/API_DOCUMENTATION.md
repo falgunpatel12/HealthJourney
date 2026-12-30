@@ -280,7 +280,16 @@ Send a message, run deterministic safety gates, load recent history + `CareConte
     "content": "Today's priority focus...",
     "status": "COMPLETED",
     "outcome": "ANSWERED",
-    "sources": [],
+    "sources": [
+      {
+        "documentId": "50208d72-d97e-4384-9a5e-971191524c3e",
+        "chunkId": "a1b2c3d4-...",
+        "title": "How Consistent Sleep Supports Daily Recovery",
+        "source": "sleep-and-recovery.md",
+        "topic": "sleep",
+        "excerpt": "Consistent sleep of 7 to 8 hours per night..."
+      }
+    ],
     "disclaimer": "General wellness information only — not medical advice, diagnosis, or treatment. Consult a qualified healthcare professional for medical concerns.",
     "provider": "fake",
     "model": "fake-llm-v1",
@@ -292,6 +301,7 @@ Send a message, run deterministic safety gates, load recent history + `CareConte
   "replayed": false
 }
 ```
+*(Note: `sources` is `[]` for personal-record-only queries, `RED_FLAG` / safety-blocked replies, or when no knowledge chunks meet the relevance threshold.)*
 - **Errors:**
   - `400`: Invalid UUID, blank/overlong `content`, or invalid `clientMessageId`
   - `401`: Missing or invalid JWT

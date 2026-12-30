@@ -25,6 +25,10 @@ import {
 } from './context/care-prompt.builder';
 import { DEFAULT_CONVERSATION_TITLE } from './conversations.service';
 import type { SendMessageDto } from './dto/send-message.dto';
+import {
+  KnowledgeRetrievalService,
+  type RetrievedKnowledgeChunk,
+} from './knowledge/knowledge-retrieval.service';
 import { LLM_PROVIDER } from './providers/assistant.tokens';
 import { LlmProviderException } from './providers/anthropic-llm.provider';
 import type {
@@ -33,6 +37,39 @@ import type {
 } from './providers/llm-provider.interface';
 import { validateAssistantOutput } from './safety/output-validator';
 import { detectRedFlag } from './safety/red-flag.detector';
+
+export interface KnowledgeCitation {
+  documentId: string;
+  chunkId: string;
+  title: string;
+  source: string;
+  topic: string;
+  excerpt: string;
+}
+
+function buildDeduplicatedCitations(
+  chunks: RetrievedKnowledgeChunk[],
+): KnowledgeCitation[] {
+  const seenDocuments = new Set<string>();
+  const citations: KnowledgeCitation[] = [];
+
+  for (const chunk of chunks) {
+    if (seenDocuments.has(chunk.documentId)) {
+      continue;
+    }
+    seenDocuments.add(chunk.documentId);
+    citations.push({
+      documentId: chunk.documentId,
+      chunkId: chunk.chunkId,
+      title: chunk.title,
+      source: chunk.source,
+      topic: chunk.topic,
+      excerpt: chunk.excerpt,
+    });
+  }
+
+  return citations;
+}
 
 const PROVIDER_FAILURE_MESSAGE =
   'I could not generate a response right now because the AI service is temporarily unavailable. Please try again in a moment.';
@@ -128,6 +165,7 @@ export class ConversationChatService {
     private readonly prisma: PrismaService,
     private readonly assistantService: AssistantService,
     private readonly careContextBuilder: CareContextBuilder,
+    private readonly knowledgeRetrievalService: KnowledgeRetrievalService,
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
   ) {}
 
@@ -254,9 +292,9 @@ export class ConversationChatService {
       };
     }
 
-    // 4. Load recent chronological history (excluding current user turn & FAILED attempts),
-    //    personal HealthJourney context, and optional wellness articles in parallel.
-    const [priorRows, context, articleMatches] = await Promise.all([
+    // 4. Load recent chronological history (excluding current user turn & FAILED attempts)
+    //    and personal HealthJourney context in parallel, then run hybrid pgvector retrieval.
+    const [priorRows, context] = await Promise.all([
       this.prisma.message.findMany({
         where: {
           conversationId: conversation.id,
@@ -272,14 +310,6 @@ export class ConversationChatService {
         },
       }),
       this.careContextBuilder.build(userId),
-      this.assistantService.retrieveWellnessArticles(content).catch(() => {
-        this.logger.warn(
-          JSON.stringify({
-            event: 'conversation_retrieval_failed',
-          }),
-        );
-        return [];
-      }),
     ]);
 
     const history: LlmChatMessage[] = priorRows.reverse().map((row) => ({
@@ -287,15 +317,28 @@ export class ConversationChatService {
       content: row.content,
     }));
 
-    const sources = articleMatches.map((m) => ({
-      title: m.article.title,
-      source: m.article.source,
-    }));
+    const retrievalResult = await this.knowledgeRetrievalService
+      .retrieve(content, { recentMessages: history })
+      .catch(() => {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'conversation_retrieval_failed',
+          }),
+        );
+        return {
+          results: [] as RetrievedKnowledgeChunk[],
+          skipped: false,
+          effectiveQuery: content,
+        };
+      });
+
+    const retrievedChunks = retrievalResult.results;
+    const sources = buildDeduplicatedCitations(retrievedChunks);
 
     // 5. Build escaped, budgeted multi-turn prompt.
     const prompt = buildConversationPrompt({
       context,
-      matches: articleMatches,
+      matches: retrievedChunks,
       history,
       userMessage: content,
     });
@@ -348,7 +391,7 @@ export class ConversationChatService {
               content: finalContent,
               status: finalStatus,
               outcome: finalOutcome,
-              sources: finalSources as Prisma.InputJsonValue,
+              sources: finalSources as unknown as Prisma.InputJsonValue,
               disclaimer: WELLNESS_DISCLAIMER,
               provider: output.provider ?? null,
               model: output.model ?? null,
