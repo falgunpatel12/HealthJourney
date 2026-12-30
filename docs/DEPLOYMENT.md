@@ -2,7 +2,7 @@
 
 This document describes the deployment configurations checked into the repository (`render.yaml`, `apps/admin/vercel.json`, `apps/mobile/app.json`, and `.github/workflows/ci.yml`).
 
-> **Note:** No live cloud deployment was executed as part of Milestone 9 verification. Commands and settings below reflect the verified repository configuration.
+> **Note:** No live cloud deployment was executed as part of Phase 2 Milestone 9 verification. Commands and settings below reflect the verified repository configuration.
 
 ---
 
@@ -23,7 +23,7 @@ Validated at startup by `apps/api/src/common/config/env.validation.ts`.
 | `ASSISTANT_LLM_MODEL` | When `ASSISTANT_ENABLED=true` | — | Anthropic model ID (verify against active Anthropic account before enabling). |
 | `ASSISTANT_EMBEDDING_PROVIDER` | When `ASSISTANT_ENABLED=true` | `voyage` | `voyage` or `openai`. |
 | `ASSISTANT_EMBEDDING_MODEL` | When `ASSISTANT_ENABLED=true` | — | e.g., `voyage-3-lite` or `text-embedding-3-small`. |
-| `ASSISTANT_EMBEDDING_DIM` | No | `512` | Must be `512` when `ASSISTANT_ENABLED=true`. |
+| `ASSISTANT_EMBEDDING_DIM` | No | `512` | Must remain `512` (enforced unconditionally to match `KnowledgeChunk.embedding vector(512)`). |
 | `VOYAGE_API_KEY` | When provider=`voyage` | — | Voyage AI API key. |
 | `OPENAI_API_KEY` | When provider=`openai` | — | OpenAI API key. |
 | `ASSISTANT_TIMEOUT_MS` | No | `10000` | Positive integer timeout (ms) for embedding/LLM calls. |

@@ -1,16 +1,20 @@
 # HealthJourney 2.0 — AI-Powered Personalized Care Platform
 
-HealthJourney 2.0 is a full-stack healthcare and wellness care-management platform that pairs structured lifestyle assessments, admin-assigned care plans, and daily routine tracking with a **persistent, context-aware, safety-hardened AI Care Coach**.
+HealthJourney 2.0 is a full-stack healthcare and wellness care-management platform that pairs structured lifestyle assessments, admin-assigned care plans, and daily routine tracking with a **persistent, `pgvector`-grounded, safety-hardened AI Care Coach**.
 
-Built as a production-conscious pnpm monorepo (**NestJS + PostgreSQL + Prisma + React/Vite + Expo React Native**), it demonstrates end-to-end full-stack architecture, strict user data isolation, idempotent multi-turn AI orchestration, and deterministic healthcare safety guardrails.
+Built as a production-conscious pnpm monorepo (**NestJS + PostgreSQL/pgvector + Prisma + React/Vite + Expo React Native**), it demonstrates end-to-end full-stack architecture, strict user data isolation, hybrid semantic + keyword retrieval, idempotent multi-turn AI orchestration, and deterministic healthcare safety guardrails.
+
+> **Disclaimer:** HealthJourney is an independent educational/portfolio project—**not** an official Traya product. It provides general wellness guidance only and is not a substitute for medical diagnosis, prescriptions, or professional clinical care.
 
 ---
 
 ## Problem Statement
 
-Wellness and hair-health programs fail when users receive static plans without ongoing guidance. Users struggle to connect their assessment scores, daily tasks, and weekly adherence—while generic AI chatbots lack personal context, forget conversation history, and risk giving unsafe medical diagnoses or medication advice.
+Wellness and hair-health programs often fail when users receive static plans without ongoing guidance. Users struggle to connect their lifestyle assessment scores, daily tasks, and weekly adherence—while generic AI chatbots lack personal context, forget conversation history, hallucinate citations, or risk giving unsafe medical advice.
 
-**HealthJourney 2.0 solves this** by grounding every AI Care Coach conversation in the authenticated user's real HealthJourney records while enforcing strict pre-LLM and post-LLM healthcare safety boundaries.
+**HealthJourney 2.0 solves this** in two phases:
+- **Phase 1 (AI Care Coach 2.0):** Persistent PostgreSQL conversations, bounded multi-turn memory, `CareContextBuilder`, and pre/post-LLM healthcare safety gates.
+- **Phase 2 (Knowledge Base & Intelligent Retrieval):** `pgvector`-backed curated wellness knowledge base, heading-aware chunking & idempotent ingestion, hybrid vector + keyword ranking, traceable source citations, and an Admin Knowledge Management Dashboard.
 
 ---
 
@@ -19,30 +23,27 @@ Wellness and hair-health programs fail when users receive static plans without o
 ### Authentication & Role-Based Access
 - Customer registration and login with salted `scrypt` password hashing (`timingSafeEqual`).
 - Stateless JWT authentication (`1d` expiry) and `RolesGuard` (`ADMIN` vs `CUSTOMER`).
-- Strict ownership checks across assessments, care plans, routines, and AI conversations.
+- Strict ownership checks across assessments, care plans, routines, and AI conversations (`404 Not Found` isolation).
 
-### Health Assessment & Deterministic Scoring
-- Structured lifestyle intake (`sleepHours`, `stressLevel`, `hairFallStage`, `dietQuality`, `scalpCondition`, optional `notes`).
-- Deterministic `0–100` risk score, severity tier (`LOW` / `MODERATE` / `HIGH`), root causes, recommended care-plan template, and cached plain-language explanation.
+### Health Assessment, Care Plans & Routine Tracking
+- Structured lifestyle intake with deterministic `0–100` scoring, severity tier (`LOW` / `MODERATE` / `HIGH`), root causes, and recommended plan template.
+- Transactional admin care-plan creation with routine tasks (`ONCE`, `DAILY`, `WEEKLY`) and `MORNING` / `AFTERNOON` / `EVENING` slots.
+- Idempotent daily task completions and 7-day adherence analytics (`Asia/Kolkata` timezone).
 
-### Care Plans & Daily Routine Tracking
-- Transactional admin care-plan creation with initial routine tasks (`ONCE`, `DAILY`, `WEEKLY`) and `MORNING` / `AFTERNOON` / `EVENING` slots.
-- Scheduled overdue-plan expiry (`ACTIVE` → `COMPLETED`) and soft-deleted routine tasks preserving historical adherence.
-- Idempotent daily task completion and 7-day adherence analytics (`Asia/Kolkata` timezone).
+### AI Care Coach 2.0 & Traceable Citations
+- **Persistent Conversations & Idempotency:** Multi-turn conversations stored in PostgreSQL (`ON DELETE CASCADE`) with `clientMessageId` uniqueness preventing duplicate sends.
+- **Personal Context Engine (`CareContextBuilder`):** Injects latest assessment, active plan progress, today's routines, and 7-day adherence while omitting PII (`email`, `password`, `name`) and raw `Assessment.answers.notes`.
+- **Hybrid `pgvector` Retrieval (`KnowledgeRetrievalService`):** Combines `vector(512)` HNSW cosine similarity (`0.65`), keyword overlap (`0.20`), and title/topic alignment (`0.15`), with personal-record intent skipping and bounded follow-up enrichment.
+- **Structured Source Citations:** Deduplicated citations (`documentId`, `chunkId`, `title`, `source`, `topic`, `excerpt`) persisted in `Message.sources` and rendered in the mobile chat UI.
+- **Healthcare Safety Pipeline:** Pre-LLM `detectRedFlag` (Tele-MANAS `14416` + `112`), XML delimiter escaping, and post-LLM `validateAssistantOutput`.
+- **Offline Mode:** Runs deterministically without external AI keys when `ASSISTANT_ENABLED="false"`.
 
-### AI Care Coach 2.0 (Phase 1)
-- **Persistent Conversations:** Create, list (paginated), open, rename, and delete conversations stored in PostgreSQL with `ON DELETE CASCADE`.
-- **Multi-Turn Memory & Idempotency:** Short-term bounded conversation history + `clientMessageId` database uniqueness preventing duplicate sends on retries or concurrent taps.
-- **Secure Personal Context Engine (`CareContextBuilder`):** Injects latest assessment, active plan progress, today's routines, and 7-day adherence trends while omitting PII (`email`, `password`, `name`) and raw `Assessment.answers.notes`.
-- **Deterministic Offline Mode:** Works end-to-end without external API keys (`ASSISTANT_ENABLED=false`) using context-aware local responses.
-- **Healthcare AI Safety Pipeline:**
-  - Pre-LLM deterministic red-flag gate: self-harm (Tele-MANAS `14416` + `112`), medical emergencies (`112`), severe allergic reactions (`112`), overdose/poisoning (`112`), infection/pain, sudden severe hair loss, pregnancy/medication/stop-treatment requests, diagnosis requests, and prompt-injection attempts.
-  - Prompt hardening: XML delimiter escaping and strict untrusted-data isolation.
-  - Post-LLM output validator: blocks definitive diagnoses, prescriptions/dosages, stop-medication advice, dangerous remedies, guarantees, and prompt/secret leaks.
+### Admin Dashboard & Knowledge Management (`apps/admin`)
+- Platform 7-day adherence metrics, paginated customer search, assessment inspection, and care-plan/routine assignment.
+- **Knowledge Base Management UI:** Real-data overview cards, search & multi-filter table, pagination, Draft creation, editing with chunk-invalidation warnings, chunk metadata inspection (without exposing embeddings), lifecycle transitions (`DRAFT` / `ACTIVE` / `ARCHIVED` / `DELETE`), and `Ingest` / `Force Re-index` controls.
 
-### Mobile App (Expo / React Native) & Admin Dashboard (React / Vite)
-- **Mobile (`apps/mobile`):** Secure token persistence (`expo-secure-store`), Daily Tasks, Task Completion, Lifestyle Assessment, Weekly Progress, and upgraded **AI Care Coach** chat with conversation history, starter prompts, pagination, retry with preserved `clientMessageId`, and `401` auto-logout.
-- **Admin Dashboard (`apps/admin`):** Platform 7-day adherence metrics, paginated customer search, assessment inspection, one-click recommended plan prefill, and care-plan/routine CRUD.
+### Mobile Application (`apps/mobile`)
+- Expo React Native app with `expo-secure-store` token persistence, Daily Tasks, Lifestyle Assessment, Weekly Progress, and persistent AI Care Coach chat with history, starter prompts, retry idempotency, and source citations.
 
 ---
 
@@ -51,22 +52,58 @@ Wellness and hair-health programs fail when users receive static plans without o
 | Layer | Technology |
 | --- | --- |
 | **Backend** | NestJS 12, Node.js 24, TypeScript, Swagger (`/docs`), `@nestjs/throttler` |
-| **Database & ORM** | PostgreSQL 16, Prisma 6 |
-| **AI Providers** | Anthropic SDK (`@anthropic-ai/sdk`), Voyage / OpenAI embeddings, deterministic Fake providers |
+| **Database & Vector Search** | PostgreSQL 16 (`pgvector/pgvector:pg16`), `pgvector` `vector(512)` + HNSW cosine index, Prisma 6 |
+| **AI & Embeddings** | Anthropic SDK (`@anthropic-ai/sdk`), Voyage AI / OpenAI `512`-dim embeddings, deterministic Fake providers |
 | **Admin Web** | React 19, Vite 8, TypeScript, Axios |
 | **Mobile** | Expo ~58, React Native 0.88, React 19, `expo-secure-store` |
 | **Testing & Lint** | Jest 30, Supertest, Node `node:test`, `oxlint` (`--type-aware`), `tsc --noEmit` |
-| **CI/CD & Hosting** | GitHub Actions, Render (`render.yaml`), Vercel (`apps/admin/vercel.json`) |
+| **CI/CD & Hosting Config** | GitHub Actions (`.github/workflows/ci.yml`), Render (`render.yaml`), Vercel (`apps/admin/vercel.json`) |
 
 ---
 
-## Architecture & Documentation
+## Architecture Overview
 
-- **[Architecture & Mermaid Diagrams](docs/ARCHITECTURE.md)** — System, modules, ERD, auth, AI orchestration, context builder, safety pipeline, and idempotency.
+```mermaid
+flowchart LR
+  Mobile["Expo Mobile App\n(apps/mobile)"] -->|"Bearer JWT + JSON"| API
+  Admin["React + Vite Admin\n(apps/admin)"] -->|"Bearer JWT + JSON"| API
+
+  subgraph API["NestJS API (apps/api)"]
+    Auth["JWT + RolesGuard + UserThrottlerGuard"]
+    Core["Core Modules\nAssessments, CarePlans, Routines, Analytics"]
+    KM["KnowledgeManagementModule\n(/admin/knowledge CRUD + Ingest)"]
+    Ingest["ChunkingService +\nKnowledgeIngestionService"]
+    Ret["KnowledgeRetrievalService\n(pgvector + Hybrid Ranking)"]
+    Coach["ConversationChatService\n(Safety + CareContextBuilder + Citations)"]
+
+    Auth --> Core
+    Auth --> KM
+    Auth --> Coach
+    KM --> Ingest
+    Coach --> Ret
+  end
+
+  subgraph Data["Persistence & AI Providers"]
+    PG["PostgreSQL 16 + pgvector\n(HNSW vector(512) + Conversations/Messages)"]
+    LLM["Anthropic API / FakeLlmProvider"]
+    Emb["Voyage / OpenAI / FakeEmbeddingProvider"]
+  end
+
+  Core --> PG
+  Ingest --> Emb
+  Ingest --> PG
+  Ret --> Emb
+  Ret --> PG
+  Coach --> LLM
+  Coach --> PG
+```
+
+### Detailed Documentation
+- **[Architecture & Knowledge Pipeline](docs/ARCHITECTURE.md)** — System diagrams, ERD, chunking/ingestion, hybrid retrieval formula, and citation flow.
 - **[API Documentation](docs/API_DOCUMENTATION.md)** — All endpoints, DTO validation rules, payloads, status codes, and rate limits.
-- **[Deployment Guide](docs/DEPLOYMENT.md)** — Render, Vercel, Expo exports, migrations, and environment variables.
-- **[Production Readiness Review](docs/PRODUCTION_READINESS.md)** — Security audit, honest readiness matrix, and limitations.
-- **[Phase 1 Progress Tracker](PHASE_1_PROGRESS.md)** — Milestones 1–9 completion log and verification results.
+- **[Deployment Guide](docs/DEPLOYMENT.md)** — Render, Vercel, Expo exports, `pgvector` migrations, and seed instructions.
+- **[Production Readiness Review](docs/PRODUCTION_READINESS.md)** — Security audit matrix, verified controls, and unverified live targets.
+- **[Phase 1 Progress Tracker](PHASE_1_PROGRESS.md)** & **[Phase 2 Progress Tracker](PHASE_2_PROGRESS.md)** — Complete milestone logs and handover roadmap.
 
 ---
 
@@ -74,36 +111,34 @@ Wellness and hair-health programs fail when users receive static plans without o
 
 ```text
 HealthJourney/
-├── .github/workflows/ci.yml        # CI pipeline (Postgres 16, lint, build, unit, e2e, mobile typecheck)
+├── .github/workflows/ci.yml        # CI: pgvector/pg16, migrations, seed, lint, build, unit, e2e, admin & mobile checks
+├── docker-compose.yml              # Local pgvector/pgvector:pg16 PostgreSQL service
 ├── docs/                           # Architecture, API, Deployment, Production Readiness docs
 ├── apps/
 │   ├── api/                        # NestJS REST API + Prisma schema & migrations
 │   │   ├── prisma/                 # schema.prisma, seed.ts, migrations/
 │   │   ├── src/
-│   │   │   ├── assistant/          # Conversations, CareContextBuilder, PromptBuilder, Safety, Providers
-│   │   │   ├── auth/               # JWT + scrypt auth
-│   │   │   ├── assessments/        # Scoring + explanation caching
-│   │   │   ├── care-plans/         # Transactional plans + scheduled expiry
-│   │   │   ├── routines/           # Recurrence + idempotent completions
-│   │   │   ├── analytics/          # Daily & 7-day adherence
-│   │   │   ├── brands/ & users/    # Brands + paginated admin customer views
+│   │   │   ├── assistant/          # Conversations, CareContextBuilder, Chunking, Ingestion, Retrieval, Safety, Providers
+│   │   │   ├── knowledge-management/ # Admin /admin/knowledge CRUD & ingestion APIs
+│   │   │   ├── auth/, users/, brands/, assessments/, care-plans/, routines/, analytics/
 │   │   │   └── common/             # Env validation, guards, date/schedule utils
-│   │   └── test/                   # E2E suites (app, conversations, conversation-chat)
-│   ├── admin/                      # React + Vite Admin Dashboard
+│   │   └── test/                   # E2E suites (app, conversations, chat, citations, knowledge foundation/ingestion/retrieval/admin)
+│   ├── admin/                      # React + Vite Admin Dashboard + Knowledge Management UI + node:test suite
 │   └── mobile/                     # Expo React Native App + Care Coach Chat UI + node:test suite
 ├── PHASE_1_PROGRESS.md
+├── PHASE_2_PROGRESS.md
 ├── render.yaml
 └── package.json
 ```
 
 ---
 
-## Getting Started
+## Local Development Guide
 
 ### Prerequisites
-- **Node.js 24+** (`v24.24.0` used in CI/tests — required for Jest 30 native ESM support with NestJS 12)
+- **Node.js 24+** (`v24.24.0` used in CI and Jest 30 ESM tests)
 - **pnpm 12+** (`pnpm@12.29.0`)
-- **PostgreSQL 16** (local or Docker)
+- **Docker** (for `pgvector/pgvector:pg16`)
 
 ### 1. Install Dependencies
 
@@ -113,9 +148,15 @@ cd HealthJourney
 pnpm install --frozen-lockfile
 ```
 
-### 2. Configure Environment Variables
+### 2. Start PostgreSQL with `pgvector`
 
-Copy the example files (never commit `.env` files):
+```bash
+docker compose up -d postgres
+```
+
+### 3. Configure Environment Variables
+
+Copy the example templates (never commit `.env` files):
 
 ```bash
 cp apps/api/.env.example apps/api/.env
@@ -123,16 +164,16 @@ cp apps/admin/.env.example apps/admin/.env
 cp apps/mobile/.env.example apps/mobile/.env
 ```
 
-Update `apps/api/.env` with your `DATABASE_URL` and a 32+ character `JWT_SECRET`. Keep `ASSISTANT_ENABLED="false"` to run offline without external AI API keys.
+Set `DATABASE_URL` and a 32+ character `JWT_SECRET` in `apps/api/.env`. Keep `ASSISTANT_ENABLED="false"` to run offline with deterministic Fake providers, or set `"true"` with valid API keys.
 
-### 3. Database Setup & Seed
+### 4. Run Migrations, Generate Prisma Client, and Seed Knowledge
 
 ```bash
 pnpm --filter api exec prisma migrate deploy
 pnpm --filter api exec prisma generate
 ```
 
-Optional local demo seed (requires explicit credentials >= 12 chars; blocked when `NODE_ENV=production`):
+Optional local demo seed (creates demo admin/customer, brand, plan, and idempotently syncs + indexes the 8 curated wellness articles; blocked when `NODE_ENV=production`):
 
 ```bash
 SEED_ADMIN_EMAIL="admin@example.com" \
@@ -142,7 +183,7 @@ SEED_CUSTOMER_PASSWORD="replace-with-strong-password" \
 pnpm db:seed
 ```
 
-### 4. Run Locally
+### 5. Start Applications
 
 ```bash
 # Terminal 1: API (http://localhost:3000, Swagger at http://localhost:3000/docs)
@@ -157,61 +198,76 @@ pnpm --filter mobile start
 
 ---
 
+## Environment Variables
+
+| Variable | App | Required | Example / Default | Purpose |
+| --- | --- | --- | --- | --- |
+| `DATABASE_URL` | API | Yes | `postgresql://postgres:postgres@localhost:5432/healthjourney?schema=public` | PostgreSQL connection string (`pgvector` required) |
+| `JWT_SECRET` | API | Yes | `replace-with-32-plus-char-secret` | JWT signing secret (min 32 chars) |
+| `PORT` | API | No | `3000` | HTTP server port |
+| `CORS_ORIGIN` | API | Prod | `http://localhost:5173` | Allowed origins (must be `https://` in production) |
+| `ASSISTANT_ENABLED` | API | No | `false` | `"true"` enables Anthropic + Voyage/OpenAI; `"false"` uses offline Fake providers |
+| `ANTHROPIC_API_KEY` | API | If enabled | — | Anthropic Messages API key |
+| `ASSISTANT_LLM_MODEL` | API | If enabled | `claude-haiku-5-5` | Anthropic model ID |
+| `ASSISTANT_EMBEDDING_PROVIDER` | API | If enabled | `voyage` | `voyage` or `openai` |
+| `ASSISTANT_EMBEDDING_MODEL` | API | If enabled | `voyage-3-lite` | Embedding model ID |
+| `ASSISTANT_EMBEDDING_DIM` | API | No | `512` | Must remain `512` to match `KnowledgeChunk.embedding vector(512)` |
+| `VOYAGE_API_KEY` | API | If `voyage` | — | Voyage AI API key |
+| `OPENAI_API_KEY` | API | If `openai` | — | OpenAI API key |
+| `ASSISTANT_TIMEOUT_MS` | API | No | `10000` | External AI provider timeout (ms) |
+| `ASSISTANT_MAX_RETRIES` | API | No | `2` | Bounded retry count (`0..5`) |
+| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Seed | Local seed | — | Non-production demo admin credentials (min 12 chars) |
+| `SEED_CUSTOMER_EMAIL` / `SEED_CUSTOMER_PASSWORD` | Seed | Local seed | — | Non-production demo customer credentials (min 12 chars) |
+| `VITE_API_URL` | Admin | Yes | `http://localhost:3000` | NestJS API base URL for Admin Dashboard |
+| `EXPO_PUBLIC_API_URL` | Mobile | Yes | `http://localhost:3000` | NestJS API base URL for Expo Mobile app |
+
+---
+
 ## Testing & Verification
 
-```bash
-# Backend
-pnpm --filter api exec prisma validate
-pnpm --filter api lint
-pnpm --filter api build
-pnpm --filter api test
-pnpm --filter api test:e2e
+Latest verified results (Node `v24.24.0`, local `pgvector/pgvector:pg16`, `ASSISTANT_ENABLED="false"`):
 
-# Admin
-pnpm --filter admin lint
-pnpm --filter admin build
-
-# Mobile
-pnpm --filter mobile typecheck
-node --test apps/mobile/tests/care-coach.test.mjs
-pnpm --filter mobile exec expo export --platform all --output-dir /tmp/hj-export
-```
+| Check | Command | Latest Verified Result |
+| --- | --- | --- |
+| Prisma Schema | `pnpm --filter api exec prisma validate` | Passed |
+| API Lint | `pnpm --filter api lint` | 0 warnings, 0 errors (123 files) |
+| API Build | `pnpm --filter api build` | Passed |
+| API Unit Tests | `pnpm --filter api test` | 32/32 suites, 226/226 tests passed |
+| API E2E Tests | `pnpm --filter api test:e2e` | 8/8 suites, 16/16 tests passed |
+| Admin Lint | `pnpm --filter admin lint` | 0 warnings, 0 errors (14 files) |
+| Admin Build | `pnpm --filter admin build` | Passed (86 modules) |
+| Admin Unit Tests | `pnpm --filter admin test` | 1/1 suite, 5/5 tests passed |
+| Mobile Typecheck | `pnpm --filter mobile typecheck` | Passed |
+| Mobile Unit Tests | `node --test apps/mobile/tests/care-coach.test.mjs` | 2/2 suites, 11/11 tests passed |
+| Mobile Exports | `pnpm --filter mobile exec expo export --platform all` | Passed (Web, iOS, Android) |
 
 ---
 
-## Security & Privacy Highlights
+## Screenshots
 
-- Salted `scrypt` password hashing with `timingSafeEqual`; passwords and tokens never logged or returned.
-- Per-user rate limiting (`UserThrottlerGuard`) and strict `ValidationPipe` (`forbidNonWhitelisted: true`).
-- `404 Not Found` isolation on foreign/missing conversations to prevent UUID enumeration.
-- `CareContextBuilder` excludes `User` PII and raw `Assessment.answers.notes` from LLM prompts.
-- Structured logs emit only sanitized event/outcome/error codes—never health records, prompts, or secrets.
-
----
-
-## Screenshots & Demo
-
-- **Mobile App (`apps/mobile`):** *[Screenshot placeholders: Daily Routine, Lifestyle Assessment, AI Care Coach Chat, Conversation History, Weekly Progress — capture from Expo Web/iOS/Android build]*
-- **Admin Dashboard (`apps/admin`):** *[Screenshot placeholders: Platform Analytics, Customer Detail & Assessment, Care Plan Assignment]*
+No screenshot image files are currently checked into the repository. Recommended future additions under `docs/screenshots/`:
+- `admin-knowledge-dashboard.png` — Admin Knowledge Base overview, filters, and document table.
+- `admin-knowledge-detail.png` — Document detail modal with chunk metadata and Ingest/Re-index controls.
+- `mobile-care-coach-citations.png` — Mobile Care Coach chat bubble displaying grounded response and source citations.
 
 ---
 
 ## Known Limitations & Future Improvements
 
 - **Known Limitations:**
-  - `@nestjs/throttler` uses in-memory storage (single-instance; needs Redis for horizontal scaling).
-  - Deterministic regex safety detection (`detectRedFlag` / `validateAssistantOutput`) is defense-in-depth and not exhaustive against all novel paraphrases or non-English text.
-  - Live Anthropic API calls and physical iOS/Android device interactions were not executed in this offline headless environment.
-- **Future Improvements (Phase 2+):**
-  - `pgvector`-backed managed knowledge base with admin document CRUD.
-  - Streaming AI responses (SSE) and weekly AI progress insights.
-  - Redis-backed rate limiting and background job queues.
+  - `@nestjs/throttler` uses in-memory storage (single-instance; requires Redis for multi-replica deployments).
+  - Safety detection (`detectRedFlag` / `validateAssistantOutput`) and keyword/intent scoring use deterministic regex and token-overlap rules.
+  - Live Anthropic/Voyage/OpenAI API calls, live Render PostgreSQL `pgvector` availability, live Vercel Admin, remote GitHub Actions, and physical iOS/Android devices have not been verified in this offline environment.
+- **Future Roadmap:**
+  - Redis-backed distributed rate limiting and background ingestion job queues.
+  - PostgreSQL `tsvector` full-text search alongside `pgvector` cosine similarity.
+  - Automated browser E2E tests (Playwright) for Admin Knowledge Management UI.
+  - Live provider smoke tests, APM/alerting, and automated database backup verification.
 
 ---
 
 ## Contributing & License
 
 - **Author:** Falgun Patel
-- **Contributions:** Open an issue or pull request against `main` with passing CI checks (`lint`, `build`, `test`, `test:e2e`, `typecheck`).
+- **Contributions:** Open an issue or pull request against `main` with passing CI checks.
 - **License:** No root project `LICENSE` file is currently configured (`apps/mobile/LICENSE` contains Expo's MIT template license).
-- **Disclaimer:** HealthJourney is an independent educational/portfolio project for general wellness tracking only—not medical advice, diagnosis, or treatment.

@@ -14,7 +14,7 @@
 - [x] **Milestone 6 — AI Care Coach & Citation Integration** *(Completed)*
 - [x] **Milestone 7 — Admin Dashboard Knowledge Management UI** *(Completed)*
 - [x] **Milestone 8 — Testing, Security & Performance Verification** *(Completed)*
-- [ ] **Milestone 9 — Documentation & Release** *(Pending)*
+- [x] **Milestone 9 — Documentation & Release** *(Completed)*
 
 ---
 
@@ -122,3 +122,33 @@
   - Average ingestion: `11.85 ms/doc`; 3x concurrent ingestion coalescing: `33.01 ms` (1 DB write); retrieval latency: `9.16 ms` avg (`13.66 ms` max); heap: `198.7 MB` (synthetic rows cleaned up afterward).
 - **Full regression (Node `v24.24.0`):**
   - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit (`32/32` suites, `226/226` tests), API E2E (`8/8` suites, `16/16` tests), Admin lint (`0 warnings, 0 errors`), Admin build (`86` modules), Admin tests (`1/1` suite, `5/5` tests), Mobile typecheck, Mobile tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
+
+### Milestone 9 — Documentation & Release Preparation (COMPLETED)
+- Updated root `README.md` with Phase 2 architecture diagram, `pgvector` knowledge pipeline, environment variable reference, local setup, verified test results, and independent-project disclaimer.
+- Updated `docs/DEPLOYMENT.md` (`ASSISTANT_EMBEDDING_DIM=512` unconditional enforcement) and `docs/PRODUCTION_READINESS.md` (Phase 2 readiness matrix and explicit unverified live targets).
+- **Phase 2 Release Status:** All 9 Phase 2 milestones are implemented and locally verified; live external deployment targets remain unverified (see below).
+
+---
+
+## Phase 2 Handover: Limitations, External Verification & Future Roadmap
+
+### Current Limitations
+- In-memory `@nestjs/throttler` storage does not share rate-limit state across multiple API instances.
+- Keyword scoring and personal-record intent detection use deterministic token-overlap and regex heuristics rather than PostgreSQL `tsvector` or ML classification.
+- Admin Dashboard UI is verified via helper unit tests (`node:test`) and production Vite build, without live browser Playwright tests.
+- Total Indexed Chunks overview card in Admin UI is exact up to 50 documents (`GET /admin/knowledge?limit=50`).
+
+### External Verification Still Required
+- Render Managed PostgreSQL `pgvector` extension availability (`CREATE EXTENSION IF NOT EXISTS vector`).
+- Live Render API deployment (`render.yaml`) and live Vercel Admin deployment (`apps/admin/vercel.json`).
+- Live Anthropic, Voyage AI, and OpenAI API calls (`ASSISTANT_ENABLED="true"`).
+- Physical iOS/Android mobile device verification.
+- Remote GitHub Actions workflow execution on `origin/main`.
+
+### Future Roadmap
+1. **Shared / Distributed Rate Limiting:** Back `@nestjs/throttler` with Redis for multi-instance API scaling.
+2. **Full-Text Retrieval:** Add PostgreSQL `tsvector` / GIN full-text search alongside `pgvector` cosine similarity.
+3. **Automated Browser Testing:** Add Playwright E2E coverage for the Admin Knowledge Management Dashboard.
+4. **Live Provider & Deployment Verification:** Execute smoke tests against Render (`pgvector`), Vercel, Anthropic, and Voyage/OpenAI.
+5. **Monitoring & Observability:** Add structured log aggregation, error-rate alerting, and latency dashboards.
+6. **Backup & Recovery Strategy:** Configure automated PostgreSQL point-in-time recovery and restore drills on the managed production database.
