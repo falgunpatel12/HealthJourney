@@ -14,7 +14,7 @@
 - [x] **Milestone 6 — AI Safety and Reliability** *(Completed)*
 - [x] **Milestone 7 — Mobile Chat UI** *(Completed)*
 - [x] **Milestone 8 — Complete Testing & Hardening** *(Completed)*
-- [ ] **Milestone 9 — Documentation and Release** *(Pending)*
+- [x] **Milestone 9 — Documentation and Release** *(Completed)*
 
 ---
 
@@ -86,6 +86,27 @@
   - No physical device or interactive simulator testing was performed in this headless environment (bundles verified via `expo export --platform all`).
   - Live Anthropic API calls were not executed (no API key configured; verified via mocked `AnthropicLlmProvider` unit tests and offline `FakeLlmProvider` E2E tests).
   - `CareCoachScreen` opens multi-page conversations by fetching page 1 then the final page (2 sequential GETs); acceptable for MVP, could be optimized in a future phase with a `cursor`/`latest` query param if needed.
+
+### Milestone 9 — Documentation and Release (COMPLETED)
+- **Deliverables completed:**
+  - `README.md`: Updated to HealthJourney 2.0 (overview, problem statement, 1.0 + 2.0 features, stack, repo layout, setup, env vars, DB/seed, commands, security, screenshot placeholders, limitations, future improvements, license status).
+  - `docs/ARCHITECTURE.md`: Added 8 Mermaid diagrams (system, module architecture, database ERD, auth flow, AI Care Coach flow, `CareContextBuilder`, safety pipeline, conversation persistence & idempotency).
+  - `docs/API_DOCUMENTATION.md`: Documented every implemented endpoint across App, Auth, Users, Brands, Assessments, Care Plans, Routines, Analytics, and Assistant (`/assistant/conversations/*` + legacy `/assistant/ask`) verified against actual controllers and DTOs.
+  - `docs/DEPLOYMENT.md`: Documented Render backend, Vercel admin, Expo mobile setup/exports, Prisma migrations, env vars, and GitHub Actions CI.
+  - `docs/PRODUCTION_READINESS.md`: Honest readiness matrix (`Verified` / `Needs attention` / `Not tested`) across 16 areas.
+- **Final technical verification (Node `v24.24.0`):**
+  - `prisma validate`: **Passed**.
+  - `pnpm --filter api lint`: **0 warnings, 0 errors** (101 files).
+  - `pnpm --filter api build`: **Passed**.
+  - `pnpm --filter api test`: **27/27 suites, 190/190 tests passed**.
+  - `pnpm --filter api test:e2e`: **3/3 suites, 6/6 tests passed**.
+  - `pnpm --filter admin lint`: **0 warnings, 0 errors** (9 files).
+  - `pnpm --filter admin build`: **Passed** (`tsc -b && vite build`, 82 modules).
+  - `pnpm --filter mobile typecheck`: **Passed**.
+  - `node --test apps/mobile/tests/care-coach.test.mjs`: **2/2 suites, 11/11 tests passed**.
+  - `pnpm --filter mobile exec expo export --platform all`: **Passed** — Web (`526KB`, 235 modules), Android (`1.6MB`, 609 modules), iOS (`1.6MB`, 611 modules).
+  - `git diff --check`: **Passed**.
+- **Final release status:** Phase 1 (AI Care Coach 2.0) code, tests, and documentation are complete and verified offline/CI-ready. Live cloud deployment, live Anthropic API calls, and physical-device testing were intentionally not executed in this environment and are documented in `docs/PRODUCTION_READINESS.md`.
 
 ---
 

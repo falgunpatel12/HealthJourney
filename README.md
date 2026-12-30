@@ -1,301 +1,217 @@
-# HealthJourney - Personalized Care Management Platform
+# HealthJourney 2.0 — AI-Powered Personalized Care Platform
 
-HealthJourney is an independent full-stack portfolio project that demonstrates how a personalized care-management platform can manage customer assessments, care plans, daily routines, and adherence analytics.
+HealthJourney 2.0 is a full-stack healthcare and wellness care-management platform that pairs structured lifestyle assessments, admin-assigned care plans, and daily routine tracking with a **persistent, context-aware, safety-hardened AI Care Coach**.
 
-The platform includes a NestJS REST API, a React-based administrative dashboard, and a PostgreSQL database. It demonstrates authentication, role-based authorization, resource ownership, and customer routine tracking.
+Built as a production-conscious pnpm monorepo (**NestJS + PostgreSQL + Prisma + React/Vite + Expo React Native**), it demonstrates end-to-end full-stack architecture, strict user data isolation, idempotent multi-turn AI orchestration, and deterministic healthcare safety guardrails.
 
-> **Project status:** Core backend APIs (with assessment scoring, rate-limited auth, Prisma enums, and Swagger docs), the administrative dashboard, and the 4-screen Expo mobile app are implemented. Cloud deployment and live demo URLs are ready to configure via Render/Railway + Vercel.
+---
 
-## Features
+## Problem Statement
 
-### Authentication and Authorization
-- Customer registration and login.
-- Password hashing using Node.js `scrypt`.
-- JWT-based authentication.
-- Role-based access control for administrative operations.
-- Protected API endpoints.
+Wellness and hair-health programs fail when users receive static plans without ongoing guidance. Users struggle to connect their assessment scores, daily tasks, and weekly adherence—while generic AI chatbots lack personal context, forget conversation history, and risk giving unsafe medical diagnoses or medication advice.
 
-### Customer Assessments & Scoring
-- Submit structured lifestyle & hair-fall assessments (`sleepHours`, `stressLevel`, `hairFallStage`, `dietQuality`, `scalpCondition`).
-- Automatically compute a `0–100` risk score, severity tier (`LOW` / `MODERATE` / `HIGH`), and root causes.
-- Generate tailored care-plan templates with suggested daily routine tasks.
-- One-click **Use Recommended Plan** prefill in the Admin Dashboard.
+**HealthJourney 2.0 solves this** by grounding every AI Care Coach conversation in the authenticated user's real HealthJourney records while enforcing strict pre-LLM and post-LLM healthcare safety boundaries.
 
-### Care Plan Management
-- Create care plans for customers.
-- Associate plans with brands.
-- Configure plan duration and status.
-- Create routine tasks linked to care plans.
+---
 
-### Daily Routine Tracking
-- Retrieve customer-specific daily routines.
-- Organize activities by time of day.
-- Record routine completions.
-- Prevent duplicate completion records for the same task and date.
-- Track customer adherence.
+## Key Features
 
-### Administrative Dashboard
-- View platform statistics.
-- Search and view customers.
-- Inspect customer profiles and assessment history.
-- Assign care plans and add daily routine tasks to active plans.
-- Create and list healthcare brands.
-- Monitor routine completion information.
+### Authentication & Role-Based Access
+- Customer registration and login with salted `scrypt` password hashing (`timingSafeEqual`).
+- Stateless JWT authentication (`1d` expiry) and `RolesGuard` (`ADMIN` vs `CUSTOMER`).
+- Strict ownership checks across assessments, care plans, routines, and AI conversations.
 
-### Customer Mobile App (Expo / React Native)
-- Sign in and register (`LoginScreen`).
-- View today's scheduled routine tasks (`TodayTasksScreen`).
-- Inspect task instructions and tap to complete (`TaskCompletionScreen`).
-- View today and 7-day daily adherence bars (`WeeklyProgressScreen`).
+### Health Assessment & Deterministic Scoring
+- Structured lifestyle intake (`sleepHours`, `stressLevel`, `hairFallStage`, `dietQuality`, `scalpCondition`, optional `notes`).
+- Deterministic `0–100` risk score, severity tier (`LOW` / `MODERATE` / `HIGH`), root causes, recommended care-plan template, and cached plain-language explanation.
+
+### Care Plans & Daily Routine Tracking
+- Transactional admin care-plan creation with initial routine tasks (`ONCE`, `DAILY`, `WEEKLY`) and `MORNING` / `AFTERNOON` / `EVENING` slots.
+- Scheduled overdue-plan expiry (`ACTIVE` → `COMPLETED`) and soft-deleted routine tasks preserving historical adherence.
+- Idempotent daily task completion and 7-day adherence analytics (`Asia/Kolkata` timezone).
+
+### AI Care Coach 2.0 (Phase 1)
+- **Persistent Conversations:** Create, list (paginated), open, rename, and delete conversations stored in PostgreSQL with `ON DELETE CASCADE`.
+- **Multi-Turn Memory & Idempotency:** Short-term bounded conversation history + `clientMessageId` database uniqueness preventing duplicate sends on retries or concurrent taps.
+- **Secure Personal Context Engine (`CareContextBuilder`):** Injects latest assessment, active plan progress, today's routines, and 7-day adherence trends while omitting PII (`email`, `password`, `name`) and raw `Assessment.answers.notes`.
+- **Deterministic Offline Mode:** Works end-to-end without external API keys (`ASSISTANT_ENABLED=false`) using context-aware local responses.
+- **Healthcare AI Safety Pipeline:**
+  - Pre-LLM deterministic red-flag gate: self-harm (Tele-MANAS `14416` + `112`), medical emergencies (`112`), severe allergic reactions (`112`), overdose/poisoning (`112`), infection/pain, sudden severe hair loss, pregnancy/medication/stop-treatment requests, diagnosis requests, and prompt-injection attempts.
+  - Prompt hardening: XML delimiter escaping and strict untrusted-data isolation.
+  - Post-LLM output validator: blocks definitive diagnoses, prescriptions/dosages, stop-medication advice, dangerous remedies, guarantees, and prompt/secret leaks.
+
+### Mobile App (Expo / React Native) & Admin Dashboard (React / Vite)
+- **Mobile (`apps/mobile`):** Secure token persistence (`expo-secure-store`), Daily Tasks, Task Completion, Lifestyle Assessment, Weekly Progress, and upgraded **AI Care Coach** chat with conversation history, starter prompts, pagination, retry with preserved `clientMessageId`, and `401` auto-logout.
+- **Admin Dashboard (`apps/admin`):** Platform 7-day adherence metrics, paginated customer search, assessment inspection, one-click recommended plan prefill, and care-plan/routine CRUD.
+
+---
 
 ## Technology Stack
 
 | Layer | Technology |
-|---|---|
-| Backend | NestJS, Node.js, TypeScript |
-| Frontend | React, Vite, TypeScript |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| Authentication | JWT, Passport |
-| Password Security | Node.js crypto (`scrypt`) |
-| Validation | class-validator, class-transformer |
-| API Docs | Swagger / OpenAPI (`@nestjs/swagger`) |
-| Testing | Jest, Supertest |
-| CI | GitHub Actions |
-| Mobile Workspace | React Native, Expo |
-| Package Manager | pnpm |
+| --- | --- |
+| **Backend** | NestJS 12, Node.js 24, TypeScript, Swagger (`/docs`), `@nestjs/throttler` |
+| **Database & ORM** | PostgreSQL 16, Prisma 6 |
+| **AI Providers** | Anthropic SDK (`@anthropic-ai/sdk`), Voyage / OpenAI embeddings, deterministic Fake providers |
+| **Admin Web** | React 19, Vite 8, TypeScript, Axios |
+| **Mobile** | Expo ~58, React Native 0.88, React 19, `expo-secure-store` |
+| **Testing & Lint** | Jest 30, Supertest, Node `node:test`, `oxlint` (`--type-aware`), `tsc --noEmit` |
+| **CI/CD & Hosting** | GitHub Actions, Render (`render.yaml`), Vercel (`apps/admin/vercel.json`) |
 
-## Architecture
+---
 
-HealthJourney uses a modular monolithic backend architecture.
+## Architecture & Documentation
+
+- **[Architecture & Mermaid Diagrams](docs/ARCHITECTURE.md)** — System, modules, ERD, auth, AI orchestration, context builder, safety pipeline, and idempotency.
+- **[API Documentation](docs/API_DOCUMENTATION.md)** — All endpoints, DTO validation rules, payloads, status codes, and rate limits.
+- **[Deployment Guide](docs/DEPLOYMENT.md)** — Render, Vercel, Expo exports, migrations, and environment variables.
+- **[Production Readiness Review](docs/PRODUCTION_READINESS.md)** — Security audit, honest readiness matrix, and limitations.
+- **[Phase 1 Progress Tracker](PHASE_1_PROGRESS.md)** — Milestones 1–9 completion log and verification results.
+
+---
+
+## Repository Structure
 
 ```text
 HealthJourney/
-├── .github/workflows/ci.yml
+├── .github/workflows/ci.yml        # CI pipeline (Postgres 16, lint, build, unit, e2e, mobile typecheck)
+├── docs/                           # Architecture, API, Deployment, Production Readiness docs
 ├── apps/
-│   ├── api/
-│   │   ├── prisma/
-│   │   │   ├── schema.prisma
-│   │   │   └── seed.ts
+│   ├── api/                        # NestJS REST API + Prisma schema & migrations
+│   │   ├── prisma/                 # schema.prisma, seed.ts, migrations/
 │   │   ├── src/
-│   │   │   ├── auth/
-│   │   │   ├── users/
-│   │   │   ├── brands/
-│   │   │   ├── assessments/
-│   │   │   ├── care-plans/
-│   │   │   ├── routines/
-│   │   │   ├── analytics/
-│   │   │   └── common/
-│   │   └── test/
-│   ├── admin/
-│   │   └── src/
-│   └── mobile/
-├── package.json
-├── pnpm-lock.yaml
-└── pnpm-workspace.yaml
+│   │   │   ├── assistant/          # Conversations, CareContextBuilder, PromptBuilder, Safety, Providers
+│   │   │   ├── auth/               # JWT + scrypt auth
+│   │   │   ├── assessments/        # Scoring + explanation caching
+│   │   │   ├── care-plans/         # Transactional plans + scheduled expiry
+│   │   │   ├── routines/           # Recurrence + idempotent completions
+│   │   │   ├── analytics/          # Daily & 7-day adherence
+│   │   │   ├── brands/ & users/    # Brands + paginated admin customer views
+│   │   │   └── common/             # Env validation, guards, date/schedule utils
+│   │   └── test/                   # E2E suites (app, conversations, conversation-chat)
+│   ├── admin/                      # React + Vite Admin Dashboard
+│   └── mobile/                     # Expo React Native App + Care Coach Chat UI + node:test suite
+├── PHASE_1_PROGRESS.md
+├── render.yaml
+└── package.json
 ```
 
-## Database Design
-
-The application uses PostgreSQL with Prisma ORM.
-
-Core entities:
-
-- **User:** Customer and administrator accounts.
-- **Brand:** Healthcare brands supported by the platform.
-- **Assessment:** Customer assessment submissions.
-- **CarePlan:** Care plans assigned to customers.
-- **RoutineTask:** Activities associated with care plans.
-- **RoutineCompletion:** Records of completed routine activities.
-
-The database uses relational associations and constraints to maintain data consistency and prevent duplicate daily completion records.
-
-## Backend API Modules
-
-| Module | Responsibility |
-|---|---|
-| Auth | Registration, login, and JWT authentication |
-| Users | Customer management and profiles |
-| Brands | Brand management |
-| Assessments | Assessment submission and retrieval |
-| Care Plans | Care plan creation and retrieval |
-| Routines | Routine management and completion |
-| Analytics | Customer adherence and admin metrics |
-
-### Important API Routes
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/auth/register` | Register a customer |
-| POST | `/auth/login` | Authenticate a user |
-| GET | `/users` | Retrieve customers (admin only) |
-| GET | `/users/:id` | Retrieve customer details (admin only) |
-| POST | `/assessments` | Submit an assessment |
-| GET | `/assessments` | Retrieve assessments |
-| POST | `/care-plans` | Create a care plan (admin only) |
-| GET | `/care-plans` | Retrieve care plans |
-| POST | `/routines` | Create routine tasks (admin only) |
-| GET | `/routines` | Retrieve customer routines |
-| PATCH | `/routines/:id/complete` | Record routine completion |
-| GET | `/analytics/admin-dashboard` | Retrieve admin dashboard statistics |
-
-Protected routes require JWT authentication. Administrative operations enforce role-based authorization, and customer-specific resources use ownership checks.
+---
 
 ## Getting Started
 
 ### Prerequisites
+- **Node.js 24+** (`v24.24.0` used in CI/tests — required for Jest 30 native ESM support with NestJS 12)
+- **pnpm 12+** (`pnpm@12.29.0`)
+- **PostgreSQL 16** (local or Docker)
 
-- Node.js
-- pnpm
-- PostgreSQL
-- Git
-
-### 1. Clone the repository
+### 1. Install Dependencies
 
 ```bash
 git clone https://github.com/falgunpatel12/HealthJourney.git
 cd HealthJourney
+pnpm install --frozen-lockfile
 ```
 
-### 2. Install dependencies
+### 2. Configure Environment Variables
+
+Copy the example files (never commit `.env` files):
 
 ```bash
-pnpm install
+cp apps/api/.env.example apps/api/.env
+cp apps/admin/.env.example apps/admin/.env
+cp apps/mobile/.env.example apps/mobile/.env
 ```
 
-### 3. Configure environment variables
+Update `apps/api/.env` with your `DATABASE_URL` and a 32+ character `JWT_SECRET`. Keep `ASSISTANT_ENABLED="false"` to run offline without external AI API keys.
 
-Copy the example environment file:
-
-```bash
-# Windows PowerShell
-Copy-Item apps/api/.env.example apps/api/.env
-```
-
-Update `apps/api/.env` with your local PostgreSQL connection string and a secure JWT secret.
-
-Required variables:
-
-```env
-DATABASE_URL="postgresql://USERNAME:PASSWORD@localhost:5432/healthjourney?schema=public"
-JWT_SECRET="YOUR_SECURE_RANDOM_SECRET"
-PORT=3000
-CORS_ORIGIN="http://localhost:5173"
-```
-
-Never commit your actual `.env` file or share real credentials.
-
-### 4. Set up and seed the database
-
-Make sure PostgreSQL is running and the database exists.
-
-From the repository root, run migrations and generate the Prisma client:
+### 3. Database Setup & Seed
 
 ```bash
 pnpm --filter api exec prisma migrate deploy
 pnpm --filter api exec prisma generate
 ```
 
-The idempotent seed script (`apps/api/prisma/seed.ts`) refuses to run when `NODE_ENV=production` and requires explicit environment variables (with passwords of at least 12 characters and distinct admin/customer emails):
+Optional local demo seed (requires explicit credentials >= 12 chars; blocked when `NODE_ENV=production`):
 
-```powershell
-# Windows PowerShell (local development only)
-$env:SEED_ADMIN_EMAIL="admin@example.com"
-$env:SEED_ADMIN_PASSWORD="your-strong-local-admin-password"
-$env:SEED_CUSTOMER_EMAIL="customer@example.com"
-$env:SEED_CUSTOMER_PASSWORD="your-strong-local-customer-password"
+```bash
+SEED_ADMIN_EMAIL="admin@example.com" \
+SEED_ADMIN_PASSWORD="replace-with-strong-password" \
+SEED_CUSTOMER_EMAIL="customer@example.com" \
+SEED_CUSTOMER_PASSWORD="replace-with-strong-password" \
 pnpm db:seed
 ```
 
-It creates the configured admin and customer accounts, a sample brand, assessment, care plan, and Day 1 routine tasks.
-
-### 5. Start the backend
-
-Open a terminal:
+### 4. Run Locally
 
 ```bash
+# Terminal 1: API (http://localhost:3000, Swagger at http://localhost:3000/docs)
 pnpm dev:api
-```
 
-API URL: `http://localhost:3000`
-Swagger UI: `http://localhost:3000/docs`
-
-### 6. Start the admin dashboard
-
-Open another terminal:
-
-```bash
+# Terminal 2: Admin Dashboard (http://localhost:5173)
 pnpm dev:admin
-```
 
-Admin dashboard: `http://localhost:5173`
-
-### 7. Start the mobile app (Expo)
-
-Copy `apps/mobile/.env.example` to `apps/mobile/.env` if needed (use your machine's LAN IP or `http://10.0.2.2:3000` for Android emulator):
-
-```bash
+# Terminal 3: Mobile App (Expo)
 pnpm --filter mobile start
 ```
 
-### 8. Lint, build, and test
+---
+
+## Testing & Verification
 
 ```bash
-pnpm lint
-pnpm build
+# Backend
+pnpm --filter api exec prisma validate
+pnpm --filter api lint
+pnpm --filter api build
+pnpm --filter api test
+pnpm --filter api test:e2e
+
+# Admin
+pnpm --filter admin lint
+pnpm --filter admin build
+
+# Mobile
 pnpm --filter mobile typecheck
-pnpm test
-pnpm test:e2e
+node --test apps/mobile/tests/care-coach.test.mjs
+pnpm --filter mobile exec expo export --platform all --output-dir /tmp/hj-export
 ```
 
-## Security
+---
 
-- Passwords are stored as salted `scrypt` hashes and verified with `timingSafeEqual`.
-- JWT authentication protects private endpoints.
-- Auth routes (`/auth/login`, `/auth/register`) are rate-limited using `@nestjs/throttler`.
-- Role-based authorization (`UserRole` enum + `RolesGuard`) restricts administrative operations.
-- Ownership checks protect customer-specific resources.
-- Strict nested DTO validation (`ValidationPipe`) is applied to incoming requests.
-- Environment variables are used for sensitive configuration. **Never commit `.env` files, and always use strong unique credentials for `SEED_ADMIN_PASSWORD`, `SEED_CUSTOMER_PASSWORD`, and `JWT_SECRET`.**
+## Security & Privacy Highlights
 
-## Demo Access
+- Salted `scrypt` password hashing with `timingSafeEqual`; passwords and tokens never logged or returned.
+- Per-user rate limiting (`UserThrottlerGuard`) and strict `ValidationPipe` (`forbidNonWhitelisted: true`).
+- `404 Not Found` isolation on foreign/missing conversations to prevent UUID enumeration.
+- `CareContextBuilder` excludes `User` PII and raw `Assessment.answers.notes` from LLM prompts.
+- Structured logs emit only sanitized event/outcome/error codes—never health records, prompts, or secrets.
 
-After configuring your local `SEED_*` environment variables and running `pnpm db:seed`:
-- **Customer (Mobile app / API):** Sign in with the `SEED_CUSTOMER_EMAIL` and `SEED_CUSTOMER_PASSWORD` you configured *(or register a new account and submit an assessment in the **Assess** tab)*.
-- **Admin (Admin dashboard):** Sign in with the `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` you configured.
+---
 
-## Screenshots & Demo Video
+## Screenshots & Demo
 
-- **Admin Dashboard:** Add screenshots of Dashboard Overview, Customer Journey & Assessment Scoring, and Care Plan Management (`docs/screenshots/`).
-- **Mobile App (Expo):** Add screenshots of Today's Tasks, Lifestyle Assessment, Care Coach AI Assistant, and Weekly Progress.
-- **Walkthrough Video:** *(Link a 60–90 second Loom/YouTube demo walkthrough here.)*
+- **Mobile App (`apps/mobile`):** *[Screenshot placeholders: Daily Routine, Lifestyle Assessment, AI Care Coach Chat, Conversation History, Weekly Progress — capture from Expo Web/iOS/Android build]*
+- **Admin Dashboard (`apps/admin`):** *[Screenshot placeholders: Platform Analytics, Customer Detail & Assessment, Care Plan Assignment]*
 
-## Development Status
+---
 
-| Component | Status |
-|---|---|
-| NestJS backend | Implemented (`trust proxy`, Swagger `/docs`, throttled auth & assistant) |
-| PostgreSQL and Prisma integration | Implemented (enums, recurring tasks, transactional plan creation, auto-expiry) |
-| Authentication and authorization | Implemented (salted `scrypt`, JWT, RBAC, paginated `GET /users`) |
-| Assessment scoring & AI explanations | Implemented (deterministic scoring + cached explanation with fallback) |
-| Care Coach AI Assistant (`POST /assistant/ask`) | Implemented (curated content retrieval, red-flag guardrails, citations, per-user rate limit) |
-| Admin dashboard | Implemented (7-day adherence, retry without logout, pagination, plan/task edit/pause/delete) |
-| React Native mobile app | Implemented (`expo-secure-store`, Login, Today, Assessment, Care Coach, Progress) |
-| Automated unit & e2e tests | Implemented (unit + Postgres e2e suite) |
-| GitHub Actions CI | Implemented |
-| Cloud deployment | Configured (`render.yaml` with `--prod=false`, `apps/admin/vercel.json`) |
+## Known Limitations & Future Improvements
 
-## Deployment
+- **Known Limitations:**
+  - `@nestjs/throttler` uses in-memory storage (single-instance; needs Redis for horizontal scaling).
+  - Deterministic regex safety detection (`detectRedFlag` / `validateAssistantOutput`) is defense-in-depth and not exhaustive against all novel paraphrases or non-English text.
+  - Live Anthropic API calls and physical iOS/Android device interactions were not executed in this offline headless environment.
+- **Future Improvements (Phase 2+):**
+  - `pgvector`-backed managed knowledge base with admin document CRUD.
+  - Streaming AI responses (SSE) and weekly AI progress insights.
+  - Redis-backed rate limiting and background job queues.
 
-- **Backend + PostgreSQL (Render):** [render.yaml](render.yaml) builds with `pnpm install --frozen-lockfile --prod=false` so Nest/Prisma CLIs are available even when `NODE_ENV=production`. The Express app sets `trust proxy` to `1` so rate limiting tracks real client IPs behind Render's proxy. Set `CORS_ORIGIN` to your deployed admin URL and provide explicit `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_CUSTOMER_EMAIL`, and `SEED_CUSTOMER_PASSWORD` environment variables (outside `NODE_ENV=production`) when seeding via the External Database URL.
-- **Admin Dashboard (Vercel):** Deploy `apps/admin` with root directory `apps/admin` and set `VITE_API_URL` to your deployed API URL.
+---
 
-## Disclaimer
+## Contributing & License
 
-HealthJourney is an independent educational and portfolio project. It is not affiliated with Traya or any other healthcare company. It uses fictional demonstration data and is not intended to provide medical diagnosis or treatment.
-
-## Author
-
-**Falgun Patel**
-
-Full-Stack Development | AI/ML | Software Engineering
+- **Author:** Falgun Patel
+- **Contributions:** Open an issue or pull request against `main` with passing CI checks (`lint`, `build`, `test`, `test:e2e`, `typecheck`).
+- **License:** No root project `LICENSE` file is currently configured (`apps/mobile/LICENSE` contains Expo's MIT template license).
+- **Disclaimer:** HealthJourney is an independent educational/portfolio project for general wellness tracking only—not medical advice, diagnosis, or treatment.
