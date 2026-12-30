@@ -12,7 +12,7 @@ HealthJourney is a pnpm monorepo with three applications sharing a single modula
 flowchart LR
   subgraph Clients["Client Applications"]
     Mobile["Expo React Native App\n(apps/mobile)\nToday, Assess, Coach, Progress"]
-    Admin["React + Vite Admin Dashboard\n(apps/admin)\nMetrics, Customers, Plans, Tasks"]
+    Admin["React + Vite Admin Dashboard\n(apps/admin)\nMetrics, Customers, Plans, Brands, Knowledge Base"]
   end
 
   subgraph API["NestJS API (apps/api)"]

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Login from './components/Login';
 import Customers from './components/Customers';
 import Brands from './components/Brands';
+import KnowledgeManagement from './components/KnowledgeManagement';
 import {
   ActivityIcon,
+  BookKnowledgeIcon,
   BrandsIcon,
   CheckCircleIcon,
   ClipboardIcon,
@@ -27,7 +29,7 @@ interface DashboardStats {
   period: string;
 }
 
-type Page = 'dashboard' | 'customers' | 'brands';
+type Page = 'dashboard' | 'customers' | 'brands' | 'knowledge';
 type ConnectionStatus = 'checking' | 'connected' | 'error';
 
 function App() {
@@ -162,6 +164,14 @@ function App() {
             <BrandsIcon />
             Brands
           </button>
+
+          <button
+            className={`sidebar-link ${activePage === 'knowledge' ? 'active' : ''}`}
+            onClick={() => setActivePage('knowledge')}
+          >
+            <BookKnowledgeIcon />
+            Knowledge Base
+          </button>
         </nav>
 
         <div className="sidebar-bottom">
@@ -189,7 +199,9 @@ function App() {
                 ? 'Dashboard Overview'
                 : activePage === 'customers'
                   ? 'Customer Management'
-                  : 'Brand Management'}
+                  : activePage === 'brands'
+                    ? 'Brand Management'
+                    : 'Knowledge Base Management'}
             </h1>
           </div>
 
@@ -364,6 +376,12 @@ function App() {
         {activePage === 'brands' && (
           <div className="page-content">
             <Brands />
+          </div>
+        )}
+
+        {activePage === 'knowledge' && (
+          <div className="page-content">
+            <KnowledgeManagement />
           </div>
         )}
       </main>

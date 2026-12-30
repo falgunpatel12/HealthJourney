@@ -12,7 +12,7 @@
 - [x] **Milestone 4 — Hybrid Vector Retrieval & Ranking** *(Completed)*
 - [x] **Milestone 5 — Admin Knowledge Management APIs** *(Completed)*
 - [x] **Milestone 6 — AI Care Coach & Citation Integration** *(Completed)*
-- [ ] **Milestone 7 — Admin Dashboard Knowledge Management UI** *(Pending — scheduled after backend APIs)*
+- [x] **Milestone 7 — Admin Dashboard Knowledge Management UI** *(Completed)*
 - [ ] **Milestone 8 — Testing, Security & Performance Verification** *(Pending)*
 - [ ] **Milestone 9 — Documentation & Release** *(Pending)*
 
@@ -97,3 +97,15 @@
   - Extended mobile `ConversationSource` type and `MessageBubble` React key (`chunkId ?? documentId ?? fallback`) while preserving existing UI rendering.
 - **Verification (Node `v24.24.0`):**
   - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit tests (`32/32` suites, `225/225` tests), API E2E tests (`8/8` suites, `16/16` tests), Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
+
+### Milestone 7 — Admin Dashboard Knowledge Management UI (COMPLETED)
+- **Dashboard & Navigation:**
+  - Added `Knowledge Base` navigation item in `apps/admin/src/App.tsx` and `BookKnowledgeIcon` in `apps/admin/src/components/Icons.tsx`.
+  - Built `apps/admin/src/components/KnowledgeManagement.tsx` with real-data overview cards (Total, Active, Draft, Archived, Indexed Chunks when <= 50 docs), search by title/slug, status/sourceType/topic/active filters, pagination, and toast notifications.
+- **CRUD, Lifecycle & Ingestion Controls:**
+  - Built `apps/admin/src/components/KnowledgeModals.tsx` (`DocumentFormModal`, `DocumentDetailModal`, `ConfirmDialog`).
+  - Supports client-side validation (`validateKnowledgeForm`), draft creation (`POST /admin/knowledge`), editing with chunk-invalidation warning (`PATCH /admin/knowledge/:id`), document detail & chunk metadata inspection without exposing embeddings (`GET /admin/knowledge/:id`), lifecycle transitions with confirmation for Archive/Delete (`PATCH /admin/knowledge/:id/status`, `DELETE /admin/knowledge/:id`), and `Ingest` / `Force Re-index` actions (`POST /admin/knowledge/:id/ingest`, `POST /admin/knowledge/:id/reindex`).
+- **Typed API Client & Tests:**
+  - Created `apps/admin/src/services/knowledgeHelpers.ts`, `apps/admin/src/services/knowledgeApi.ts`, and `apps/admin/tests/knowledge-management.test.mjs`.
+- **Verification (Node `v24.24.0`):**
+  - Admin lint (`0 warnings, 0 errors`), Admin build (`tsc -b && vite build`, 86 modules), Admin unit tests (`1/1` suite, `5/5` tests), Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
