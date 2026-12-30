@@ -9,7 +9,7 @@
 - [x] **Milestone 1 — Architecture Audit** *(Completed)*
 - [x] **Milestone 2 — Knowledge Base Database Foundation (pgvector)** *(Completed)*
 - [x] **Milestone 3 — Chunking & Ingestion Pipeline** *(Completed)*
-- [ ] **Milestone 4 — Hybrid Vector Retrieval & Ranking** *(Pending)*
+- [x] **Milestone 4 — Hybrid Vector Retrieval & Ranking** *(Completed)*
 - [ ] **Milestone 5 — Admin Knowledge Management APIs** *(Pending)*
 - [ ] **Milestone 6 — AI Care Coach & Citation Integration** *(Pending)*
 - [ ] **Milestone 7 — Admin Dashboard Knowledge Management UI** *(Pending — scheduled after backend APIs)*
@@ -61,3 +61,17 @@
   - Updated `apps/api/prisma/seed.ts` to run `KnowledgeIngestionService.ingestActiveDocuments()` after `syncCuratedWellnessArticles(prisma)` (using `FakeEmbeddingProvider(512)` when `ASSISTANT_ENABLED=false`).
 - **Verification (Node `v24.24.0`):**
   - API lint (`0 warnings, 0 errors`), API build, API unit tests (`30/30` suites, `208/208` tests), API E2E tests (`5/5` suites, `10/10` tests), double `db:seed` idempotency, Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
+
+### Milestone 4 — Hybrid Vector Retrieval & Ranking (COMPLETED)
+- **Hybrid retrieval service (`KnowledgeRetrievalService`):**
+  - Created `apps/api/src/assistant/knowledge/knowledge-retrieval.service.ts` and exported it from `AssistantModule`.
+  - Queries PostgreSQL `KnowledgeChunk` via parameterized `$queryRaw` cosine distance (`<=>`) against the HNSW index (`CANDIDATE_POOL_LIMIT = 24`), filtering strictly to `d."isActive" = true AND d."status" = 'ACTIVE' AND c."embedding" IS NOT NULL`.
+  - Validates query embeddings (`512` finite numbers) before querying and fails safely with `ServiceUnavailableException` without exposing internal errors or returning stale/unrelated fallback articles.
+- **Hybrid scoring, diversity & deduplication:**
+  - `finalScore = 0.65 * semanticScore + 0.20 * keywordScore + 0.15 * titleTopicScore` (normalized to `[0, 1]`), filtered by `DEFAULT_RELEVANCE_THRESHOLD = 0.22` with deterministic tie-breaking (`finalScore DESC, semanticScore DESC, slug ASC, chunkIndex ASC`).
+  - Caps at `MAX_CHUNKS_PER_DOCUMENT = 2`, `DEFAULT_RESULT_LIMIT = 4`, and removes exact-hash and near-duplicate chunks (`Jaccard >= 0.85`).
+- **Intent & follow-up enrichment:**
+  - Skips personal-record-only queries (e.g., `"Show my progress."`, `"What is my care plan?"`) without blocking general wellness questions containing `"my"` or `"I"`.
+  - Enriches short follow-ups with up to 2 bounded recent turns (`MAX_FOLLOWUP_CONTEXT_CHARS = 280`), excluding personal-record turns.
+- **Verification (Node `v24.24.0`):**
+  - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit tests (`31/31` suites, `217/217` tests), API E2E tests (`6/6` suites, `13/13` tests), Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.

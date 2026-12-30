@@ -66,7 +66,7 @@ flowchart TD
     PromptBldr["care-prompt.builder.ts\n(XML Escaping, History Budgets)"]
     Safety["Safety Pipeline\n(detectRedFlag + validateAssistantOutput)"]
     Providers["LLM_PROVIDER & EMBEDDING_PROVIDER\n(Anthropic / Voyage / OpenAI / Fake)"]
-    Knowledge["ChunkingService & KnowledgeIngestionService\n(SHA-256 Chunk Reuse, Batching, pgvector)"]
+    Knowledge["Knowledge Pipeline\n(Chunking, Ingestion, Hybrid Retrieval)"]
 
     Controller --> ConvSvc
     Controller --> ChatSvc
@@ -80,13 +80,22 @@ flowchart TD
   end
 ```
 
-### Phase 2 Knowledge Chunking & Ingestion Pipeline
+### Phase 2 Knowledge Chunking, Ingestion & Hybrid Retrieval
 - **Chunking (`ChunkingService`):** Deterministic, heading-aware character-based splitting (`CHUNKING_CONFIG`: target 500–800 chars, 100-char word-safe overlap, character-heuristic `tokenEstimate = ceil(chars / 4)`). Preserves section `heading` and removes empty/whitespace-only chunks.
 - **Ingestion (`KnowledgeIngestionService`):**
   - Verifies `KnowledgeDocument` eligibility (`isActive === true` and `status === 'ACTIVE'`).
   - Compares document and per-chunk SHA-256 `contentHash` + `embeddingModel` + `embeddingDim === 512` to skip unchanged documents and reuse unchanged chunks.
   - Generates embeddings in bounded batches (`16–32` chunks, default `24`) via `EMBEDDING_PROVIDER` (`VoyageEmbeddingProvider`, `OpenAiEmbeddingProvider`, or `FakeEmbeddingProvider` offline), rejecting wrong dimensions, `NaN`, or `Infinity` before persistence.
   - Persists chunks and `vector(512)` embeddings atomically inside `prisma.$transaction` using parameterized `$executeRaw` upserts (`ON CONFLICT ("documentId", "chunkIndex") DO UPDATE`) and deletes obsolete trailing chunks only after all embeddings succeed, preserving prior valid indexes on provider failure.
+- **Hybrid Retrieval & Ranking (`KnowledgeRetrievalService`):**
+  - **Intent & Follow-Up Pre-processing:** Skips clear personal-record-only queries (e.g., `"Show my progress."`, `"What is my care plan?"`) without blocking general wellness questions containing `"my"` or `"I"`. Enriches short follow-up questions using at most 2 bounded recent turns (`MAX_FOLLOWUP_CONTEXT_CHARS = 280`), excluding personal-record turns.
+  - **pgvector Candidate Pool:** Generates and validates a 512-dim finite query vector, then queries PostgreSQL via parameterized `$queryRaw` using cosine distance (`<=>`) and the HNSW index (`CANDIDATE_POOL_LIMIT = 24`), strictly filtering to `d."isActive" = true AND d."status" = 'ACTIVE' AND c."embedding" IS NOT NULL`.
+  - **Hybrid Scoring Formula (`[0, 1]`):**
+    - `semanticScore = clamp01(1 - cosineDistance)` (weight `0.65`)
+    - `keywordScore` = stop-word-filtered token overlap against `heading + content` (weight `0.20`)
+    - `titleTopicScore` = stop-word-filtered token overlap against `title + topic` (weight `0.15`)
+    - `finalScore = 0.65 * semanticScore + 0.20 * keywordScore + 0.15 * titleTopicScore`
+  - **Filtering, Diversity & Determinism:** Applies `DEFAULT_RELEVANCE_THRESHOLD = 0.22`, breaks ties deterministically (`finalScore DESC, semanticScore DESC, slug ASC, chunkIndex ASC`), deduplicates exact hashes and near-duplicates (`Jaccard >= 0.85`), and caps results at `MAX_CHUNKS_PER_DOCUMENT = 2` and `DEFAULT_RESULT_LIMIT = 4`.
 
 ---
 
