@@ -57,27 +57,41 @@ Configured in `render.yaml`:
   pnpm --filter api exec prisma migrate deploy && pnpm --filter api start:prod
   ```
 - **Database:** Render PostgreSQL (`healthjourney-db`) wired to `DATABASE_URL`.
+- **pgvector Requirement (Phase 2):** Migration `20261230183214_add_pgvector_knowledge_base` runs `CREATE EXTENSION IF NOT EXISTS vector;` and creates a `vector(512)` column with an HNSW index. Before deploying Phase 2 to Render, verify that your Render PostgreSQL instance/plan supports the `pgvector` extension (not yet verified on a live Render database).
 - **Reverse Proxy:** `apps/api/src/main.ts` sets `trust proxy` to `1` so IP-based throttling sees the client IP behind Render's proxy.
 
 > **Important:** In Render dashboard environment settings, set `CORS_ORIGIN` to your deployed HTTPS admin URL (e.g., `https://your-admin.vercel.app`) and optionally configure `ASSISTANT_ENABLED=true` with valid LLM/embedding keys.
 
 ---
 
-## 3. Database Migrations
+## 3. Local PostgreSQL (pgvector) & Migrations
 
-1. Always apply migrations non-destructively using:
+1. Start PostgreSQL 16 with `pgvector` locally via `docker-compose.yml`:
+   ```bash
+   docker compose up -d postgres
+   ```
+   *(Uses `pgvector/pgvector:pg16`; `ASSISTANT_EMBEDDING_DIM` must remain `512` to match `KnowledgeChunk.embedding vector(512)`.)*
+2. Apply migrations non-destructively:
    ```bash
    pnpm --filter api exec prisma migrate deploy
    ```
-2. Regenerate Prisma Client after schema changes:
+3. Regenerate Prisma Client after schema changes:
    ```bash
    pnpm --filter api exec prisma generate
    ```
-3. Verify status:
+4. Verify migration status:
    ```bash
    pnpm --filter api exec prisma migrate status
    ```
-4. Never run `prisma migrate reset` or `prisma db push --force-reset` against production or shared databases.
+5. Optional local seed (also idempotently syncs the 8 curated wellness articles into `KnowledgeDocument` without generating embeddings):
+   ```bash
+   SEED_ADMIN_EMAIL="admin@example.com" \
+   SEED_ADMIN_PASSWORD="your-strong-local-admin-password" \
+   SEED_CUSTOMER_EMAIL="customer@example.com" \
+   SEED_CUSTOMER_PASSWORD="your-strong-local-customer-password" \
+   pnpm db:seed
+   ```
+6. Never run `prisma migrate reset` or `prisma db push --force-reset` against production or shared databases.
 
 ---
 
@@ -113,7 +127,7 @@ Configured in `apps/mobile/app.json` and `apps/mobile/package.json`:
 
 ## 6. CI Pipeline (GitHub Actions)
 
-`.github/workflows/ci.yml` runs on every push/PR to `main` using Node `24` and PostgreSQL `16-alpine`:
+`.github/workflows/ci.yml` runs on every push/PR to `main` using Node `24` and `pgvector/pgvector:pg16`:
 1. `pnpm install --frozen-lockfile`
 2. `prisma generate` + `prisma migrate deploy`
 3. `pnpm --filter api db:seed`

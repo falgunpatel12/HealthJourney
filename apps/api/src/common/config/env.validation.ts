@@ -94,6 +94,12 @@ export function validateEnv(config: Record<string, unknown>) {
     'ASSISTANT_EMBEDDING_DIM',
   );
 
+  if (embeddingDim !== 512) {
+    throw new Error(
+      `ASSISTANT_EMBEDDING_DIM must be 512 to match the KnowledgeChunk.embedding vector(512) column (received ${embeddingDim})`,
+    );
+  }
+
   if (assistantEnabled) {
     requireNonEmpty(config, 'ANTHROPIC_API_KEY');
     requireNonEmpty(config, 'ASSISTANT_LLM_MODEL');
@@ -111,12 +117,6 @@ export function validateEnv(config: Record<string, unknown>) {
     } else {
       throw new Error(
         `Unsupported ASSISTANT_EMBEDDING_PROVIDER: ${provider}`,
-      );
-    }
-
-    if (embeddingDim !== 512) {
-      throw new Error(
-        `ASSISTANT_EMBEDDING_DIM must match the database vector(512) column (received ${embeddingDim})`,
       );
     }
   }

@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { randomBytes, scrypt as scryptCallback } from 'crypto';
 import { promisify } from 'util';
+import { syncCuratedWellnessArticles } from '../src/assistant/knowledge/wellness-knowledge-sync';
 
 const prisma = new PrismaClient();
 const scrypt = promisify(scryptCallback);
@@ -205,8 +206,10 @@ async function main() {
     });
   }
 
+  const knowledgeSync = await syncCuratedWellnessArticles(prisma);
+
   console.log(
-    `Seed complete: admin=${admin.email}, customer=${customer.email}, brand=${brand.slug}`,
+    `Seed complete: admin=${admin.email}, customer=${customer.email}, brand=${brand.slug}, knowledge=${knowledgeSync.created}+${knowledgeSync.updated}/${knowledgeSync.totalCurated}`,
   );
 }
 

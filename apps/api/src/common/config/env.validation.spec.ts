@@ -42,6 +42,18 @@ describe('validateEnv', () => {
     ).toThrow('Missing required environment variable: OPENAI_API_KEY');
   });
 
+  it('fails when ASSISTANT_EMBEDDING_DIM does not match vector(512) even if ASSISTANT_ENABLED is false', () => {
+    expect(() =>
+      validateEnv({
+        ...baseEnv,
+        ASSISTANT_ENABLED: 'false',
+        ASSISTANT_EMBEDDING_DIM: '1536',
+      }),
+    ).toThrow(
+      'ASSISTANT_EMBEDDING_DIM must be 512 to match the KnowledgeChunk.embedding vector(512) column',
+    );
+  });
+
   it('passes when all required AI keys are present', () => {
     expect(() =>
       validateEnv({

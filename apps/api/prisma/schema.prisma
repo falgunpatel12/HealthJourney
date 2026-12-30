@@ -60,6 +60,18 @@ enum AssistantOutcome {
   PROVIDER_FALLBACK
 }
 
+enum KnowledgeSourceType {
+  MARKDOWN
+  TEXT
+  GUIDE
+}
+
+enum KnowledgeStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
 model User {
   id                  String               @id @default(uuid())
   name                String
@@ -202,4 +214,47 @@ model Message {
 
   @@unique([conversationId, clientMessageId])
   @@index([conversationId, createdAt])
+}
+
+model KnowledgeDocument {
+  id          String              @id @default(uuid())
+  slug        String              @unique
+  title       String
+  source      String
+  sourceType  KnowledgeSourceType @default(MARKDOWN)
+  topic       String
+  content     String
+  contentHash String
+  status      KnowledgeStatus     @default(ACTIVE)
+  isActive    Boolean             @default(true)
+  metadata    Json?
+  createdBy   String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  chunks KnowledgeChunk[]
+
+  @@index([isActive, status])
+  @@index([topic])
+  @@index([updatedAt])
+}
+
+model KnowledgeChunk {
+  id             String                         @id @default(uuid())
+  documentId     String
+  chunkIndex     Int
+  heading        String?
+  content        String
+  contentHash    String
+  tokenEstimate  Int
+  embedding      Unsupported("vector(512)")?
+  embeddingModel String
+  embeddingDim   Int                            @default(512)
+  createdAt      DateTime                       @default(now())
+  updatedAt      DateTime                       @updatedAt
+
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
 }

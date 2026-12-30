@@ -82,7 +82,7 @@ flowchart TD
 
 ## 3. Database Relationships
 
-All 8 models and 9 enums are defined in `apps/api/prisma/schema.prisma`. Conversation and message persistence were added non-destructively in migration `20261230132911_add_assistant_conversations`.
+Core entities are defined in `apps/api/prisma/schema.prisma`. Conversation and message persistence were added in `20261230132911_add_assistant_conversations`, and the `pgvector` knowledge-base foundation (`KnowledgeDocument`, `KnowledgeChunk` with `vector(512)` + HNSW cosine index) was added in `20261230183214_add_pgvector_knowledge_base`.
 
 ```mermaid
 erDiagram
