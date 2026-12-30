@@ -20,6 +20,7 @@ export const RETRIEVAL_CONFIG = {
   NEAR_DUPLICATE_JACCARD_THRESHOLD: 0.85,
   MAX_EXCERPT_CHARS: 320,
   MAX_FOLLOWUP_CONTEXT_CHARS: 280,
+  MAX_QUERY_CHARS: 1_500,
 } as const;
 
 const STOP_WORDS = new Set([
@@ -145,8 +146,8 @@ export class KnowledgeRetrievalService {
     rawQuestion: string,
     options: RetrieveKnowledgeOptions = {},
   ): Promise<KnowledgeRetrievalResult> {
-    const normalizedQuestion = rawQuestion.trim().replace(/\s+/g, ' ');
-    if (!normalizedQuestion) {
+    const rawNormalized = rawQuestion.trim().replace(/\s+/g, ' ');
+    if (!rawNormalized) {
       return {
         results: [],
         skipped: true,
@@ -154,6 +155,11 @@ export class KnowledgeRetrievalService {
         effectiveQuery: '',
       };
     }
+
+    const normalizedQuestion = rawNormalized.slice(
+      0,
+      RETRIEVAL_CONFIG.MAX_QUERY_CHARS,
+    );
 
     if (this.isPersonalRecordOnlyIntent(normalizedQuestion)) {
       return {

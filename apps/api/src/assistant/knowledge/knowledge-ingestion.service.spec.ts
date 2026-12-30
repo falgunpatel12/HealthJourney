@@ -292,13 +292,13 @@ describe('KnowledgeIngestionService', () => {
     const flakyProvider: EmbeddingProvider = {
       dimensions: 512,
       modelName: 'flaky-test-model',
-      embedText: async () => new Array(512).fill(0.01),
+      embedText: async () => Array.from({ length: 512 }, () => 0.01),
       embedBatch: async (texts) => {
         callCount += 1;
         if (callCount === 2) {
           throw new Error('Rate limit 429 on second batch');
         }
-        return texts.map(() => new Array(512).fill(0.01));
+        return texts.map(() => Array.from({ length: 512 }, () => 0.01));
       },
     };
 
@@ -337,7 +337,7 @@ describe('KnowledgeIngestionService', () => {
       },
     });
 
-    const nanVector = new Array(512).fill(0.01);
+    const nanVector = Array.from({ length: 512 }, () => 0.01);
     nanVector[10] = Number.NaN;
 
     const badVectorProvider: EmbeddingProvider = {
@@ -361,8 +361,8 @@ describe('KnowledgeIngestionService', () => {
     const wrongDimProvider: EmbeddingProvider = {
       dimensions: 512,
       modelName: 'wrong-dim-model',
-      embedText: async () => new Array(256).fill(0.01),
-      embedBatch: async () => [new Array(256).fill(0.01)],
+      embedText: async () => Array.from({ length: 256 }, () => 0.01),
+      embedBatch: async () => [Array.from({ length: 256 }, () => 0.01)],
     };
 
     const wrongDimService = new KnowledgeIngestionService(

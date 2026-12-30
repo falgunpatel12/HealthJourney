@@ -14,6 +14,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { UserThrottlerGuard } from '../assistant/guards/user-throttler.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -27,8 +29,9 @@ import { KnowledgeManagementService } from './knowledge-management.service';
 @ApiTags('Admin Knowledge')
 @ApiBearerAuth()
 @Controller('admin/knowledge')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, UserThrottlerGuard)
 @Roles('ADMIN')
+@Throttle({ default: { limit: 30, ttl: 60_000 } })
 export class KnowledgeManagementController {
   constructor(
     private readonly knowledgeManagementService: KnowledgeManagementService,

@@ -304,14 +304,14 @@ describe('KnowledgeRetrievalService', () => {
 
     const badDimProvider: EmbeddingProvider = {
       dimensions: 256,
-      embedText: async () => new Array(256).fill(0.1),
+      embedText: async () => Array.from({ length: 256 }, () => 0.1),
       embedBatch: async () => [],
     };
     await expect(
       new KnowledgeRetrievalService(prisma, badDimProvider).retrieve('sleep'),
     ).rejects.toThrow(ServiceUnavailableException);
 
-    const nanVec = new Array(512).fill(0.1);
+    const nanVec = Array.from({ length: 512 }, () => 0.1);
     nanVec[5] = Number.NaN;
     const nanProvider: EmbeddingProvider = {
       dimensions: 512,
@@ -322,7 +322,7 @@ describe('KnowledgeRetrievalService', () => {
       new KnowledgeRetrievalService(prisma, nanProvider).retrieve('sleep'),
     ).rejects.toThrow(ServiceUnavailableException);
 
-    const infVec = new Array(512).fill(0.1);
+    const infVec = Array.from({ length: 512 }, () => 0.1);
     infVec[8] = Number.POSITIVE_INFINITY;
     const infProvider: EmbeddingProvider = {
       dimensions: 512,
@@ -374,5 +374,25 @@ describe('KnowledgeRetrievalService', () => {
     const joinedSql = templateStrings.join('?');
     expect(joinedSql).not.toContain('DROP TABLE');
     expect(joinedSql).toContain('c."embedding" <=> ?::vector(512)');
+  });
+
+  it('skips empty queries and caps very long queries to MAX_QUERY_CHARS', async () => {
+    const { prisma, mockPrisma } = createPrismaMock([]);
+    const provider = new FakeEmbeddingProvider(512);
+    const embedSpy = jest.spyOn(provider, 'embedText');
+    const service = new KnowledgeRetrievalService(prisma, provider);
+
+    const emptyRes = await service.retrieve('   \n\t  ');
+    expect(emptyRes.skipped).toBe(true);
+    expect(emptyRes.skipReason).toBe('empty_query');
+    expect(embedSpy).not.toHaveBeenCalled();
+    expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
+
+    const hugeQuery = 'sleep '.repeat(600);
+    const longRes = await service.retrieve(hugeQuery);
+    expect(longRes.effectiveQuery.length).toBeLessThanOrEqual(
+      RETRIEVAL_CONFIG.MAX_QUERY_CHARS,
+    );
+    expect(embedSpy).toHaveBeenCalledWith(longRes.effectiveQuery, 'query');
   });
 });

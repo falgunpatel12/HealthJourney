@@ -70,10 +70,13 @@ jobs:
       - name: Run API e2e tests
         run: pnpm --filter api test:e2e
 
-      - name: Lint and build Admin dashboard
+      - name: Lint, build, and test Admin dashboard
         run: |
           pnpm --filter admin lint
           pnpm --filter admin build
+          pnpm --filter admin test
 
-      - name: Typecheck Mobile app
-        run: pnpm --filter mobile typecheck
+      - name: Typecheck and test Mobile app
+        run: |
+          pnpm --filter mobile typecheck
+          node --test apps/mobile/tests/care-coach.test.mjs

@@ -13,7 +13,7 @@
 - [x] **Milestone 5 — Admin Knowledge Management APIs** *(Completed)*
 - [x] **Milestone 6 — AI Care Coach & Citation Integration** *(Completed)*
 - [x] **Milestone 7 — Admin Dashboard Knowledge Management UI** *(Completed)*
-- [ ] **Milestone 8 — Testing, Security & Performance Verification** *(Pending)*
+- [x] **Milestone 8 — Testing, Security & Performance Verification** *(Completed)*
 - [ ] **Milestone 9 — Documentation & Release** *(Pending)*
 
 ---
@@ -109,3 +109,16 @@
   - Created `apps/admin/src/services/knowledgeHelpers.ts`, `apps/admin/src/services/knowledgeApi.ts`, and `apps/admin/tests/knowledge-management.test.mjs`.
 - **Verification (Node `v24.24.0`):**
   - Admin lint (`0 warnings, 0 errors`), Admin build (`tsc -b && vite build`, 86 modules), Admin unit tests (`1/1` suite, `5/5` tests), Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
+
+### Milestone 8 — Testing, Security & Performance Verification (COMPLETED)
+- **Database & pgvector verification:**
+  - Confirmed `vector` `1.0.0` extension and all 9 indexes on `KnowledgeDocument` and `KnowledgeChunk` (including `KnowledgeChunk_embedding_hnsw_idx` HNSW cosine index).
+- **Security & reliability fixes:**
+  - Added `UserThrottlerGuard` + `@Throttle({ default: { limit: 30, ttl: 60_000 } })` to `KnowledgeManagementController`.
+  - Bounded `KnowledgeRetrievalService.retrieve()` queries to `MAX_QUERY_CHARS = 1,500` before embedding.
+  - Added `pnpm --filter admin test` and `node --test apps/mobile/tests/care-coach.test.mjs` to `.github/workflows/ci.yml`.
+  - Eliminated all 8 `oxlint` `unicorn(no-new-array)` warnings in unit test files and added regression tests for empty/overlong queries, invalid UUIDs, and mass-assignment rejection (`status`/`createdBy`).
+- **Local pgvector benchmark (`108` docs / `208` chunks, `FakeEmbeddingProvider(512)`):**
+  - Average ingestion: `11.85 ms/doc`; 3x concurrent ingestion coalescing: `33.01 ms` (1 DB write); retrieval latency: `9.16 ms` avg (`13.66 ms` max); heap: `198.7 MB` (synthetic rows cleaned up afterward).
+- **Full regression (Node `v24.24.0`):**
+  - `prisma validate`, API lint (`0 warnings, 0 errors`), API build, API unit (`32/32` suites, `226/226` tests), API E2E (`8/8` suites, `16/16` tests), Admin lint (`0 warnings, 0 errors`), Admin build (`86` modules), Admin tests (`1/1` suite, `5/5` tests), Mobile typecheck, Mobile tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.

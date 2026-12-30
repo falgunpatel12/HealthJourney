@@ -118,7 +118,26 @@ describe('Admin Knowledge Management API (e2e)', () => {
     const uniqueToken = `orchidcobalt${Date.now()}`;
     const slug = `e2e-km-${suffix}`;
 
-    // Invalid input rejected
+    // Invalid input, non-whitelisted mass-assignment fields, and invalid UUID rejected
+    await request(app.getHttpServer())
+      .get('/admin/knowledge/not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/admin/knowledge')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Valid Title',
+        slug: `mass-assign-${suffix}`,
+        content: 'Valid content.',
+        source: 's.md',
+        topic: 'sleep',
+        status: 'ACTIVE',
+        createdBy: 'spoofed-admin',
+      })
+      .expect(400);
+
     await request(app.getHttpServer())
       .post('/admin/knowledge')
       .set('Authorization', `Bearer ${adminToken}`)
