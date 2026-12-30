@@ -55,6 +55,7 @@ const STOP_WORDS = new Set([
 @Injectable()
 export class FakeEmbeddingProvider implements EmbeddingProvider {
   readonly dimensions: number;
+  readonly modelName = 'fake-token-hash-v1';
 
   constructor(dimensions = 512) {
     this.dimensions = dimensions;

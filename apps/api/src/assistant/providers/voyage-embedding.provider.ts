@@ -17,11 +17,13 @@ export interface VoyageEmbeddingConfig {
 export class VoyageEmbeddingProvider implements EmbeddingProvider {
   private readonly logger = new Logger(VoyageEmbeddingProvider.name);
   readonly dimensions: number;
+  readonly modelName: string;
   private readonly config: VoyageEmbeddingConfig;
 
   constructor(config: VoyageEmbeddingConfig) {
     this.config = config;
     this.dimensions = config.dimensions;
+    this.modelName = config.model;
   }
 
   async embedText(

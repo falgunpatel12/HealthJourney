@@ -4,9 +4,55 @@ import { PrismaClient } from '@prisma/client';
 import { randomBytes, scrypt as scryptCallback } from 'crypto';
 import { promisify } from 'util';
 import { syncCuratedWellnessArticles } from '../src/assistant/knowledge/wellness-knowledge-sync';
+import { ChunkingService } from '../src/assistant/knowledge/chunking.service';
+import { KnowledgeIngestionService } from '../src/assistant/knowledge/knowledge-ingestion.service';
+import type { EmbeddingProvider } from '../src/assistant/providers/embedding-provider.interface';
+import { FakeEmbeddingProvider } from '../src/assistant/providers/fake-embedding.provider';
+import { OpenAiEmbeddingProvider } from '../src/assistant/providers/openai-embedding.provider';
+import { VoyageEmbeddingProvider } from '../src/assistant/providers/voyage-embedding.provider';
+import type { PrismaService } from '../src/prisma/prisma.service';
 
 const prisma = new PrismaClient();
 const scrypt = promisify(scryptCallback);
+
+function createSeedEmbeddingProvider(): EmbeddingProvider {
+  const dimensions = Number(process.env.ASSISTANT_EMBEDDING_DIM ?? 512);
+  const enabled =
+    String(process.env.ASSISTANT_ENABLED ?? 'false').toLowerCase() === 'true';
+
+  if (!enabled) {
+    return new FakeEmbeddingProvider(dimensions);
+  }
+
+  const provider = String(
+    process.env.ASSISTANT_EMBEDDING_PROVIDER ?? 'voyage',
+  ).toLowerCase();
+  const model = process.env.ASSISTANT_EMBEDDING_MODEL ?? 'voyage-3-lite';
+  const timeoutMs = Number(process.env.ASSISTANT_TIMEOUT_MS ?? 10_000);
+  const maxRetries = Number(process.env.ASSISTANT_MAX_RETRIES ?? 2);
+
+  if (provider === 'openai' && process.env.OPENAI_API_KEY) {
+    return new OpenAiEmbeddingProvider({
+      apiKey: process.env.OPENAI_API_KEY,
+      model,
+      dimensions,
+      timeoutMs,
+      maxRetries,
+    });
+  }
+
+  if (process.env.VOYAGE_API_KEY) {
+    return new VoyageEmbeddingProvider({
+      apiKey: process.env.VOYAGE_API_KEY,
+      model,
+      dimensions,
+      timeoutMs,
+      maxRetries,
+    });
+  }
+
+  return new FakeEmbeddingProvider(dimensions);
+}
 
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString('hex');
@@ -207,9 +253,21 @@ async function main() {
   }
 
   const knowledgeSync = await syncCuratedWellnessArticles(prisma);
+  const ingestionService = new KnowledgeIngestionService(
+    prisma as unknown as PrismaService,
+    new ChunkingService(),
+    createSeedEmbeddingProvider(),
+  );
+  const ingestionSummary = await ingestionService.ingestActiveDocuments();
+
+  if (ingestionSummary.failed > 0) {
+    throw new Error(
+      `Knowledge ingestion failed for ${ingestionSummary.failed} document(s).`,
+    );
+  }
 
   console.log(
-    `Seed complete: admin=${admin.email}, customer=${customer.email}, brand=${brand.slug}, knowledge=${knowledgeSync.created}+${knowledgeSync.updated}/${knowledgeSync.totalCurated}`,
+    `Seed complete: admin=${admin.email}, customer=${customer.email}, brand=${brand.slug}, knowledge=${knowledgeSync.created}+${knowledgeSync.updated}/${knowledgeSync.totalCurated}, indexed=${ingestionSummary.indexed}, unchanged=${ingestionSummary.unchanged}, embeddings=${ingestionSummary.embeddingsGenerated}`,
   );
 }
 

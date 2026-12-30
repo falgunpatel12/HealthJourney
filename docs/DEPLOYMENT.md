@@ -83,7 +83,7 @@ Configured in `render.yaml`:
    ```bash
    pnpm --filter api exec prisma migrate status
    ```
-5. Optional local seed (also idempotently syncs the 8 curated wellness articles into `KnowledgeDocument` without generating embeddings):
+5. Optional local seed (idempotently syncs the 8 curated wellness articles into `KnowledgeDocument`, chunks them, and indexes 512-dim embeddings into `KnowledgeChunk` using `FakeEmbeddingProvider` when `ASSISTANT_ENABLED=false` or the configured Voyage/OpenAI provider when `ASSISTANT_ENABLED=true`):
    ```bash
    SEED_ADMIN_EMAIL="admin@example.com" \
    SEED_ADMIN_PASSWORD="your-strong-local-admin-password" \
@@ -91,6 +91,7 @@ Configured in `render.yaml`:
    SEED_CUSTOMER_PASSWORD="your-strong-local-customer-password" \
    pnpm db:seed
    ```
+   *(Unchanged documents with existing matching chunk hashes are skipped automatically without extra embedding calls.)*
 6. Never run `prisma migrate reset` or `prisma db push --force-reset` against production or shared databases.
 
 ---

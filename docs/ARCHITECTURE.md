@@ -66,6 +66,7 @@ flowchart TD
     PromptBldr["care-prompt.builder.ts\n(XML Escaping, History Budgets)"]
     Safety["Safety Pipeline\n(detectRedFlag + validateAssistantOutput)"]
     Providers["LLM_PROVIDER & EMBEDDING_PROVIDER\n(Anthropic / Voyage / OpenAI / Fake)"]
+    Knowledge["ChunkingService & KnowledgeIngestionService\n(SHA-256 Chunk Reuse, Batching, pgvector)"]
 
     Controller --> ConvSvc
     Controller --> ChatSvc
@@ -75,8 +76,17 @@ flowchart TD
     ChatSvc --> Safety
     ChatSvc --> Providers
     ChatSvc --> LegacySvc
+    Knowledge --> Providers
   end
 ```
+
+### Phase 2 Knowledge Chunking & Ingestion Pipeline
+- **Chunking (`ChunkingService`):** Deterministic, heading-aware character-based splitting (`CHUNKING_CONFIG`: target 500–800 chars, 100-char word-safe overlap, character-heuristic `tokenEstimate = ceil(chars / 4)`). Preserves section `heading` and removes empty/whitespace-only chunks.
+- **Ingestion (`KnowledgeIngestionService`):**
+  - Verifies `KnowledgeDocument` eligibility (`isActive === true` and `status === 'ACTIVE'`).
+  - Compares document and per-chunk SHA-256 `contentHash` + `embeddingModel` + `embeddingDim === 512` to skip unchanged documents and reuse unchanged chunks.
+  - Generates embeddings in bounded batches (`16–32` chunks, default `24`) via `EMBEDDING_PROVIDER` (`VoyageEmbeddingProvider`, `OpenAiEmbeddingProvider`, or `FakeEmbeddingProvider` offline), rejecting wrong dimensions, `NaN`, or `Infinity` before persistence.
+  - Persists chunks and `vector(512)` embeddings atomically inside `prisma.$transaction` using parameterized `$executeRaw` upserts (`ON CONFLICT ("documentId", "chunkIndex") DO UPDATE`) and deletes obsolete trailing chunks only after all embeddings succeed, preserving prior valid indexes on provider failure.
 
 ---
 

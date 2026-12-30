@@ -7,6 +7,8 @@ import { AssistantService } from './assistant.service';
 import { CareContextBuilder } from './context/care-context.builder';
 import { ConversationChatService } from './conversation-chat.service';
 import { ConversationsService } from './conversations.service';
+import { ChunkingService } from './knowledge/chunking.service';
+import { KnowledgeIngestionService } from './knowledge/knowledge-ingestion.service';
 import { AnthropicLlmProvider } from './providers/anthropic-llm.provider';
 import { EMBEDDING_PROVIDER, LLM_PROVIDER } from './providers/assistant.tokens';
 import { FakeEmbeddingProvider } from './providers/fake-embedding.provider';
@@ -22,6 +24,8 @@ import { VoyageEmbeddingProvider } from './providers/voyage-embedding.provider';
     ConversationsService,
     ConversationChatService,
     CareContextBuilder,
+    ChunkingService,
+    KnowledgeIngestionService,
     {
       provide: LLM_PROVIDER,
       inject: [ConfigService],
@@ -90,6 +94,12 @@ import { VoyageEmbeddingProvider } from './providers/voyage-embedding.provider';
       },
     },
   ],
-  exports: [LLM_PROVIDER, EMBEDDING_PROVIDER, AssistantService],
+  exports: [
+    LLM_PROVIDER,
+    EMBEDDING_PROVIDER,
+    AssistantService,
+    ChunkingService,
+    KnowledgeIngestionService,
+  ],
 })
 export class AssistantModule {}

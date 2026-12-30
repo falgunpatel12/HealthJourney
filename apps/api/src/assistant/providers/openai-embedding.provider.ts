@@ -17,11 +17,13 @@ export interface OpenAiEmbeddingConfig {
 export class OpenAiEmbeddingProvider implements EmbeddingProvider {
   private readonly logger = new Logger(OpenAiEmbeddingProvider.name);
   readonly dimensions: number;
+  readonly modelName: string;
   private readonly config: OpenAiEmbeddingConfig;
 
   constructor(config: OpenAiEmbeddingConfig) {
     this.config = config;
     this.dimensions = config.dimensions;
+    this.modelName = config.model;
   }
 
   async embedText(

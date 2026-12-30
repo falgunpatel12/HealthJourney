@@ -8,7 +8,7 @@
 
 - [x] **Milestone 1 — Architecture Audit** *(Completed)*
 - [x] **Milestone 2 — Knowledge Base Database Foundation (pgvector)** *(Completed)*
-- [ ] **Milestone 3 — Chunking & Ingestion Pipeline** *(Pending)*
+- [x] **Milestone 3 — Chunking & Ingestion Pipeline** *(Completed)*
 - [ ] **Milestone 4 — Hybrid Vector Retrieval & Ranking** *(Pending)*
 - [ ] **Milestone 5 — Admin Knowledge Management APIs** *(Pending)*
 - [ ] **Milestone 6 — AI Care Coach & Citation Integration** *(Pending)*
@@ -47,3 +47,17 @@
   - Syncs all 8 `WELLNESS_ARTICLES` using stable slugs and SHA-256 hashes without generating embeddings or touching unrelated documents.
 - **Admin UI & APIs:** Intentionally deferred to later Phase 2 milestones.
 - **Render compatibility note:** `render.yaml` uses Render Managed PostgreSQL (`healthjourney-db`). Before deploying Phase 2 to Render, verify that your Render PostgreSQL instance/plan supports `CREATE EXTENSION IF NOT EXISTS vector` (not yet verified on a live Render database).
+
+### Milestone 3 — Chunking & Ingestion Pipeline (COMPLETED)
+- **Deterministic chunking (`ChunkingService`):**
+  - Created `apps/api/src/assistant/knowledge/chunking.service.ts` with `CHUNKING_CONFIG` (`MIN_CHARS=500`, `MAX_CHARS=800`, `OVERLAP_CHARS=100`, `CHARS_PER_TOKEN_ESTIMATE=4`).
+  - Splits by Markdown headings (`#`–`######`), paragraphs, and sentences with word-safe overlap, preserving `heading`, removing empty chunks, and computing SHA-256 `contentHash` and character-heuristic `tokenEstimate`.
+- **Idempotent ingestion & pgvector persistence (`KnowledgeIngestionService`):**
+  - Created `apps/api/src/assistant/knowledge/knowledge-ingestion.service.ts` (`ingestDocument`, `ingestActiveDocuments`).
+  - Checks `isActive && status === ACTIVE`, compares document and per-chunk SHA-256 hashes + `embeddingModel` + `embeddingDim === 512`, and skips unchanged documents or reuses unchanged chunks.
+  - Batches embeddings (`16–32` chunks, default `24`) via `EMBEDDING_PROVIDER`, validating length (`512`) and finite numbers (`!NaN`, `!Infinity`) before persistence.
+  - Persists chunks and `vector(512)` embeddings atomically in `prisma.$transaction` via parameterized `$executeRaw` upserts (`ON CONFLICT ("documentId", "chunkIndex") DO UPDATE`) and cleans up obsolete trailing chunks; preserves prior valid indexes on provider failure and coalesces concurrent in-flight requests per document.
+- **Seed integration:**
+  - Updated `apps/api/prisma/seed.ts` to run `KnowledgeIngestionService.ingestActiveDocuments()` after `syncCuratedWellnessArticles(prisma)` (using `FakeEmbeddingProvider(512)` when `ASSISTANT_ENABLED=false`).
+- **Verification (Node `v24.24.0`):**
+  - API lint (`0 warnings, 0 errors`), API build, API unit tests (`30/30` suites, `208/208` tests), API E2E tests (`5/5` suites, `10/10` tests), double `db:seed` idempotency, Admin lint & build, Mobile typecheck & tests (`2/2` suites, `11/11` tests), and Expo exports (Web/iOS/Android) all passed.
