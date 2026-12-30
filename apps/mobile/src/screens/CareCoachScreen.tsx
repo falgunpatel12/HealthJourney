@@ -440,26 +440,33 @@ export function CareCoachScreen({ token, onLogout }: CareCoachScreenProps) {
         });
         if (!mountedRef.current) return;
 
+        const stillActive = activeConvIdRef.current === conv.id;
         const nextState = applySendMessageResponse(
-          messagesRef.current,
+          stillActive ? messagesRef.current : [],
           conversationsRef.current,
           response,
         );
-        messagesRef.current = nextState.messages;
         conversationsRef.current = nextState.conversations;
-
-        setActiveConversation(response.conversation);
-        setMessages(nextState.messages);
         setConversations(nextState.conversations);
-        setMessagesMeta((prev) => ({
-          total: (prev?.total ?? 0) + (response.replayed ? 0 : 2),
-          page: prev?.page ?? 1,
-          limit: prev?.limit ?? MESSAGES_PAGE_SIZE,
-          totalPages: prev?.totalPages ?? 1,
-        }));
-        setDraft('');
-        pendingRef.current = null;
-        setFailedRetry(null);
+
+        if (stillActive) {
+          messagesRef.current = nextState.messages;
+          setActiveConversation(response.conversation);
+          setMessages(nextState.messages);
+          setMessagesMeta((prev) => {
+            const limit = prev?.limit ?? MESSAGES_PAGE_SIZE;
+            const total = (prev?.total ?? 0) + (response.replayed ? 0 : 2);
+            return {
+              total,
+              page: prev?.page ?? 1,
+              limit,
+              totalPages: Math.max(1, Math.ceil(total / limit)),
+            };
+          });
+          setDraft('');
+          pendingRef.current = null;
+          setFailedRetry(null);
+        }
       } catch (err) {
         if (!mountedRef.current) return;
         const classified = handleError(err);

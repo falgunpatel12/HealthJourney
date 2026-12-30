@@ -80,6 +80,14 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function isMissingRecordError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return false;
+  }
+  const code = (error as { code?: unknown }).code;
+  return code === 'P2025' || code === 'P2003';
+}
+
 function deriveReplyKey(clientMessageId?: string): string | null {
   return clientMessageId ? `reply:${clientMessageId}` : null;
 }
@@ -189,34 +197,43 @@ export class ConversationChatService {
           : undefined;
 
       const latencyMs = Date.now() - startMs;
-      const [updatedConversation, assistantMessage] =
-        await this.prisma.$transaction([
-          this.prisma.conversation.update({
-            where: { id: conversation.id },
-            data: {
-              updatedAt: new Date(),
-              ...(safeTitle ? { title: safeTitle } : {}),
-            },
-            select: CONVERSATION_SELECT,
-          }),
-          this.prisma.message.create({
-            data: {
-              conversationId: conversation.id,
-              role: MessageRole.ASSISTANT,
-              content: redFlag.safeMessage!,
-              status: MessageStatus.COMPLETED,
-              outcome: AssistantOutcome.RED_FLAG,
-              sources: [] as Prisma.InputJsonValue,
-              disclaimer: WELLNESS_DISCLAIMER,
-              provider: 'safety-gate',
-              model: 'red-flag-detector-v1',
-              latencyMs,
-              errorCode: redFlag.reason ?? 'red_flag',
-              clientMessageId: replyKey,
-            },
-            select: ASSISTANT_MESSAGE_SELECT,
-          }),
-        ]);
+      let updatedConversation;
+      let assistantMessage;
+      try {
+        [updatedConversation, assistantMessage] =
+          await this.prisma.$transaction([
+            this.prisma.conversation.update({
+              where: { id: conversation.id },
+              data: {
+                updatedAt: new Date(),
+                ...(safeTitle ? { title: safeTitle } : {}),
+              },
+              select: CONVERSATION_SELECT,
+            }),
+            this.prisma.message.create({
+              data: {
+                conversationId: conversation.id,
+                role: MessageRole.ASSISTANT,
+                content: redFlag.safeMessage!,
+                status: MessageStatus.COMPLETED,
+                outcome: AssistantOutcome.RED_FLAG,
+                sources: [] as Prisma.InputJsonValue,
+                disclaimer: WELLNESS_DISCLAIMER,
+                provider: 'safety-gate',
+                model: 'red-flag-detector-v1',
+                latencyMs,
+                errorCode: redFlag.reason ?? 'red_flag',
+                clientMessageId: replyKey,
+              },
+              select: ASSISTANT_MESSAGE_SELECT,
+            }),
+          ]);
+      } catch (persistError) {
+        if (isMissingRecordError(persistError)) {
+          throw new NotFoundException('Conversation not found');
+        }
+        throw persistError;
+      }
 
       this.logger.log(
         JSON.stringify({
@@ -383,40 +400,51 @@ export class ConversationChatService {
         replayed: false,
       };
     } catch (error) {
+      if (isMissingRecordError(error)) {
+        throw new NotFoundException('Conversation not found');
+      }
+
       const latencyMs = Date.now() - startMs;
       const errorCode = classifySafeErrorCode(error);
 
       // Persist paired FAILED status atomically so the conversation never holds misleading partial answers.
-      await this.prisma.$transaction([
-        this.prisma.message.update({
-          where: { id: userMessage.id },
-          data: {
-            status: MessageStatus.FAILED,
-            errorCode,
-          },
-        }),
-        this.prisma.conversation.update({
-          where: { id: conversation.id },
-          data: {
-            updatedAt: new Date(),
-            ...(nextTitle ? { title: nextTitle } : {}),
-          },
-        }),
-        this.prisma.message.create({
-          data: {
-            conversationId: conversation.id,
-            role: MessageRole.ASSISTANT,
-            content: PROVIDER_FAILURE_MESSAGE,
-            status: MessageStatus.FAILED,
-            outcome: AssistantOutcome.PROVIDER_FALLBACK,
-            sources: [] as Prisma.InputJsonValue,
-            disclaimer: WELLNESS_DISCLAIMER,
-            latencyMs,
-            errorCode,
-            clientMessageId: replyKey,
-          },
-        }),
-      ]);
+      try {
+        await this.prisma.$transaction([
+          this.prisma.message.update({
+            where: { id: userMessage.id },
+            data: {
+              status: MessageStatus.FAILED,
+              errorCode,
+            },
+          }),
+          this.prisma.conversation.update({
+            where: { id: conversation.id },
+            data: {
+              updatedAt: new Date(),
+              ...(nextTitle ? { title: nextTitle } : {}),
+            },
+          }),
+          this.prisma.message.create({
+            data: {
+              conversationId: conversation.id,
+              role: MessageRole.ASSISTANT,
+              content: PROVIDER_FAILURE_MESSAGE,
+              status: MessageStatus.FAILED,
+              outcome: AssistantOutcome.PROVIDER_FALLBACK,
+              sources: [] as Prisma.InputJsonValue,
+              disclaimer: WELLNESS_DISCLAIMER,
+              latencyMs,
+              errorCode,
+              clientMessageId: replyKey,
+            },
+          }),
+        ]);
+      } catch (persistError) {
+        if (isMissingRecordError(persistError)) {
+          throw new NotFoundException('Conversation not found');
+        }
+        throw persistError;
+      }
 
       this.logger.warn(
         JSON.stringify({

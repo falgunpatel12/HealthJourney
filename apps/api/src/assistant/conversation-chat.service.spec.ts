@@ -503,4 +503,16 @@ describe('ConversationChatService', () => {
     expect(res.assistantMessage.status).toBe(MessageStatus.FALLBACK);
     expect(spy).not.toHaveBeenCalled();
   });
+
+  it('throws NotFoundException (404) instead of 500 if conversation is deleted mid-flight before reply persists', async () => {
+    prismaMock.$transaction.mockRejectedValueOnce({ code: 'P2025' });
+    const service = createService(new FakeLlmProvider());
+
+    await expect(
+      service.sendMessage('conv-1', 'user-a', {
+        content: 'Explain my care plan',
+        clientMessageId: 'deleted-mid-flight-1',
+      }),
+    ).rejects.toThrow(NotFoundException);
+  });
 });
