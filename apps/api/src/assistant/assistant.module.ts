@@ -4,6 +4,9 @@ import { AnalyticsModule } from '../analytics/analytics.module';
 import { RoutinesModule } from '../routines/routines.module';
 import { AssistantController } from './assistant.controller';
 import { AssistantService } from './assistant.service';
+import { CareContextBuilder } from './context/care-context.builder';
+import { ConversationChatService } from './conversation-chat.service';
+import { ConversationsService } from './conversations.service';
 import { AnthropicLlmProvider } from './providers/anthropic-llm.provider';
 import { EMBEDDING_PROVIDER, LLM_PROVIDER } from './providers/assistant.tokens';
 import { FakeEmbeddingProvider } from './providers/fake-embedding.provider';
@@ -16,6 +19,9 @@ import { VoyageEmbeddingProvider } from './providers/voyage-embedding.provider';
   controllers: [AssistantController],
   providers: [
     AssistantService,
+    ConversationsService,
+    ConversationChatService,
+    CareContextBuilder,
     {
       provide: LLM_PROVIDER,
       inject: [ConfigService],

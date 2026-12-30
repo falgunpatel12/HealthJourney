@@ -4,13 +4,21 @@ import type {
   AssessmentResult,
   AssistantAskResponse,
   BrandItem,
+  ConversationBase,
+  ConversationDetailResponse,
+  ConversationListResponse,
+  DeleteConversationResponse,
   RoutineTaskItem,
+  SendMessageInput,
+  SendMessageResponse,
   WeeklyAdherenceResponse,
 } from '../types/api';
 
 const BASE_URL =
   process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ||
   'http://localhost:3000';
+
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {
   status: number;
@@ -35,13 +43,40 @@ async function request<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      headers,
+      signal: options.signal ?? controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError(
+        'Request timed out. Please check your connection and try again.',
+        408,
+      );
+    }
+    throw new ApiError(
+      'Unable to reach HealthJourney server. Check your network connection.',
+      0,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 
   const text = await response.text();
-  const data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+  let data: Record<string, unknown> | null = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      data = null;
+    }
+  }
 
   if (!response.ok) {
     const rawMsg = data?.message;
@@ -49,7 +84,7 @@ async function request<T>(
       ? rawMsg.join(', ')
       : typeof rawMsg === 'string'
         ? rawMsg
-        : 'Request failed';
+        : `Request failed (${response.status})`;
     throw new ApiError(message, response.status);
   }
 
@@ -119,6 +154,84 @@ export function askAssistant(question: string, token: string) {
     {
       method: 'POST',
       body: JSON.stringify({ question }),
+    },
+    token,
+  );
+}
+
+export function createConversation(token: string, title?: string) {
+  const payload = title?.trim() ? { title: title.trim() } : {};
+  return request<ConversationBase>(
+    '/assistant/conversations',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token,
+  );
+}
+
+export function listConversations(token: string, page = 1, limit = 20) {
+  return request<ConversationListResponse>(
+    `/assistant/conversations?page=${page}&limit=${limit}`,
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function getConversation(
+  token: string,
+  conversationId: string,
+  page = 1,
+  limit = 50,
+) {
+  return request<ConversationDetailResponse>(
+    `/assistant/conversations/${encodeURIComponent(conversationId)}?page=${page}&limit=${limit}`,
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function renameConversation(
+  token: string,
+  conversationId: string,
+  title: string,
+) {
+  return request<ConversationBase>(
+    `/assistant/conversations/${encodeURIComponent(conversationId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ title: title.trim() }),
+    },
+    token,
+  );
+}
+
+export function deleteConversation(token: string, conversationId: string) {
+  return request<DeleteConversationResponse>(
+    `/assistant/conversations/${encodeURIComponent(conversationId)}`,
+    { method: 'DELETE' },
+    token,
+  );
+}
+
+export function sendConversationMessage(
+  token: string,
+  conversationId: string,
+  input: SendMessageInput,
+) {
+  const body: SendMessageInput = {
+    content: input.content.trim(),
+    ...(input.clientMessageId
+      ? { clientMessageId: input.clientMessageId }
+      : {}),
+  };
+
+  return request<SendMessageResponse>(
+    `/assistant/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
     },
     token,
   );

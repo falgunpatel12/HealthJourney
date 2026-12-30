@@ -88,3 +88,90 @@ export interface AssistantAskResponse {
   disclaimer: string;
   outcome: 'ANSWERED' | 'RED_FLAG' | 'NO_RELEVANT_SOURCES' | 'PROVIDER_FALLBACK';
 }
+
+export type MessageRole = 'USER' | 'ASSISTANT';
+export type MessageStatus = 'COMPLETED' | 'FALLBACK' | 'FAILED';
+export type AssistantOutcome =
+  | 'ANSWERED'
+  | 'RED_FLAG'
+  | 'NO_RELEVANT_SOURCES'
+  | 'PROVIDER_FALLBACK';
+
+export interface PaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ConversationSource {
+  title: string;
+  source: string;
+}
+
+export interface ConversationLastMessage {
+  id: string;
+  role: MessageRole;
+  preview: string;
+  status: MessageStatus;
+  createdAt: string;
+}
+
+export interface ConversationBase {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationSummary extends ConversationBase {
+  messageCount: number;
+  lastMessage: ConversationLastMessage | null;
+}
+
+export interface ConversationListResponse {
+  data: ConversationSummary[];
+  meta: PaginationMeta;
+}
+
+export interface ConversationMessage {
+  id: string;
+  conversationId: string;
+  role: MessageRole;
+  content: string;
+  status: MessageStatus;
+  outcome?: AssistantOutcome | null;
+  sources?: ConversationSource[] | null;
+  disclaimer?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  latencyMs?: number | null;
+  clientMessageId?: string | null;
+  createdAt: string;
+}
+
+export interface ConversationDetailResponse extends ConversationBase {
+  messages: {
+    data: ConversationMessage[];
+    meta: PaginationMeta;
+  };
+}
+
+export interface SendMessageInput {
+  content: string;
+  clientMessageId?: string;
+}
+
+export interface SendMessageResponse {
+  conversation: ConversationBase;
+  userMessage: ConversationMessage;
+  assistantMessage: ConversationMessage;
+  replayed: boolean;
+}
+
+export interface DeleteConversationResponse {
+  deleted: boolean;
+  id: string;
+}

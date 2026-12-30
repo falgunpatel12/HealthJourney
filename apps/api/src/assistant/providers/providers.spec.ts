@@ -16,7 +16,7 @@ function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 describe('Assistant Providers & Retry Utility', () => {
-  it('FakeLlmProvider returns deterministic text without network calls', async () => {
+  it('FakeLlmProvider returns deterministic text without network calls and identifies provider metadata', async () => {
     const fake = new FakeLlmProvider((input) => `Echo: ${input.userPrompt}`);
     const result = await fake.generateText({
       systemPrompt: 'sys',
@@ -26,7 +26,10 @@ describe('Assistant Providers & Retry Utility', () => {
     expect(result).toEqual({
       text: 'Echo: hello',
       model: 'fake-llm-v1',
+      provider: 'fake',
     });
+    expect(result.inputTokens).toBeUndefined();
+    expect(result.outputTokens).toBeUndefined();
   });
 
   it('FakeEmbeddingProvider produces fixed-dimension unit vectors with semantic overlap', async () => {
@@ -180,3 +183,114 @@ describe('Assistant Providers & Retry Utility', () => {
       );
     });
   });
+
+describe('AnthropicLlmProvider reliability & error mapping', () => {
+  const {
+    AnthropicLlmProvider,
+    LlmProviderException,
+  } = require('./anthropic-llm.provider') as typeof import('./anthropic-llm.provider');
+
+  function createProviderWithMock(createMock: jest.Mock) {
+    const provider = new AnthropicLlmProvider({
+      apiKey: 'sk-ant-super-secret-test-key',
+      model: 'test-model',
+      timeoutMs: 5000,
+      maxRetries: 99, // verifies clamping without infinite retries
+    });
+    (provider as unknown as { client: { messages: { create: jest.Mock } } }).client = {
+      messages: { create: createMock },
+    };
+    return provider;
+  }
+
+  it('forwards multi-turn messages and returns real SDK token usage metadata', async () => {
+    const createMock = jest.fn().mockResolvedValue({
+      model: 'test-model-resolved',
+      content: [{ type: 'text', text: 'Helpful wellness guidance.' }],
+      usage: { input_tokens: 42, output_tokens: 18 },
+    });
+    const provider = createProviderWithMock(createMock);
+
+    const out = await provider.generateText({
+      systemPrompt: 'sys',
+      userPrompt: 'fallback',
+      messages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello' },
+        { role: 'user', content: 'How is sleep related?' },
+      ],
+      maxTokens: 250,
+    });
+
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        system: 'sys',
+        max_tokens: 250,
+        messages: [
+          { role: 'user', content: 'Hi' },
+          { role: 'assistant', content: 'Hello' },
+          { role: 'user', content: 'How is sleep related?' },
+        ],
+      }),
+    );
+    expect(out).toEqual({
+      text: 'Helpful wellness guidance.',
+      model: 'test-model-resolved',
+      provider: 'anthropic',
+      inputTokens: 42,
+      outputTokens: 18,
+    });
+  });
+
+  it.each([
+    [
+      'malformed_response',
+      { content: 'not-an-array' },
+    ],
+    [
+      'empty_response',
+      { content: [{ type: 'text', text: '   ' }] },
+    ],
+  ])('throws LlmProviderException(%s) without leaking internals', async (expectedCode, payload) => {
+    const provider = createProviderWithMock(jest.fn().mockResolvedValue(payload));
+
+    await expect(
+      provider.generateText({ systemPrompt: 's', userPrompt: 'u' }),
+    ).rejects.toMatchObject({
+      errorCode: expectedCode,
+      message: 'AI assistant is temporarily unavailable. Please try again later.',
+    });
+  });
+
+  it.each([
+    [
+      'timeout',
+      Object.assign(new Error('timeout sk-ant-super-secret-test-key'), {
+        name: 'APIConnectionTimeoutError',
+      }),
+    ],
+    [
+      'rate_limit',
+      Object.assign(new Error('rate limited'), { status: 429 }),
+    ],
+    [
+      'auth_error',
+      Object.assign(new Error('bad key sk-ant-super-secret-test-key'), { status: 401 }),
+    ],
+    [
+      'provider_error',
+      Object.assign(new Error('server error'), { status: 500 }),
+    ],
+  ])('classifies %s as sanitized LlmProviderException without leaking secrets', async (expectedCode, error) => {
+    const provider = createProviderWithMock(jest.fn().mockRejectedValue(error));
+
+    try {
+      await provider.generateText({ systemPrompt: 's', userPrompt: 'u' });
+      fail('Expected LlmProviderException to be thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(LlmProviderException);
+      expect((err as InstanceType<typeof LlmProviderException>).errorCode).toBe(expectedCode);
+      expect((err as Error).message).not.toContain('sk-ant-super-secret-test-key');
+    }
+  });
+});

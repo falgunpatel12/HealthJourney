@@ -159,7 +159,7 @@ export default function App() {
         ) : activeTab === 'assessment' ? (
           <AssessmentScreen token={token} />
         ) : activeTab === 'coach' ? (
-          <CareCoachScreen token={token} />
+          <CareCoachScreen token={token} onLogout={handleLogout} />
         ) : (
           <WeeklyProgressScreen token={token} onLogout={handleLogout} />
         )}

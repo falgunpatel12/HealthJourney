@@ -196,4 +196,20 @@ describe('AssistantService', () => {
     expect(res.outcome).toBe('ANSWERED');
     expect(res.answer).toContain('[sleep-and-recovery.md]');
   });
+
+  it('blocks unsafe LLM output containing a definitive diagnosis in /assistant/ask', async () => {
+    const { service } = createService(
+      true,
+      () => 'I diagnose you with thyroid disease.',
+    );
+
+    const res = await service.ask(
+      'user-123',
+      'How does sleep schedule support recovery?',
+    );
+
+    expect(res.outcome).toBe('RED_FLAG');
+    expect(res.sources).toEqual([]);
+    expect(res.answer).not.toContain('thyroid disease');
+  });
 });

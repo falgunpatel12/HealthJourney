@@ -11,6 +11,7 @@ import {
 import { EMBEDDING_PROVIDER, LLM_PROVIDER } from './providers/assistant.tokens';
 import type { EmbeddingProvider } from './providers/embedding-provider.interface';
 import type { LlmProvider } from './providers/llm-provider.interface';
+import { validateAssistantOutput } from './safety/output-validator';
 import { detectRedFlag } from './safety/red-flag.detector';
 
 export const WELLNESS_DISCLAIMER =
@@ -112,7 +113,11 @@ export class AssistantService {
         userPrompt,
         maxTokens: 220,
       });
-      return output.text.trim() || buildFallbackScoreExplanation(result);
+      const candidate = output.text?.trim() ?? '';
+      if (!candidate || !validateAssistantOutput(candidate).safe) {
+        return buildFallbackScoreExplanation(result);
+      }
+      return candidate;
     } catch {
       this.logger.warn(
         'Score explanation LLM call failed; falling back to deterministic template.',
@@ -151,6 +156,10 @@ export class AssistantService {
       .filter((item) => item.score >= MIN_SIMILARITY_THRESHOLD)
       .sort((a, b) => b.score - a.score)
       .slice(0, TOP_K);
+  }
+
+  async retrieveWellnessArticles(question: string) {
+    return this.retrieveRelevantArticles(question);
   }
 
   /**
@@ -241,11 +250,10 @@ export class AssistantService {
         this.routinesService.findAll(userId),
         this.analyticsService.getWeeklyAdherence(userId),
       ]);
-    } catch (err: unknown) {
+    } catch {
       this.logger.warn(
         JSON.stringify({
           event: 'assistant_context_fetch_failed',
-          error: err instanceof Error ? err.message : String(err),
         }),
       );
     }
@@ -341,6 +349,24 @@ export class AssistantService {
           sources,
           disclaimer: WELLNESS_DISCLAIMER,
           outcome: 'PROVIDER_FALLBACK',
+        };
+      }
+
+      const outputSafety = validateAssistantOutput(trimmedAnswer);
+      if (!outputSafety.safe) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'assistant_ask_output_blocked',
+            outcome: 'RED_FLAG',
+            safetyCode: outputSafety.reason,
+          }),
+        );
+
+        return {
+          answer: outputSafety.safeFallbackMessage!,
+          sources: [],
+          disclaimer: WELLNESS_DISCLAIMER,
+          outcome: 'RED_FLAG',
         };
       }
 
