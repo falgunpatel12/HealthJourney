@@ -675,4 +675,72 @@ describe('ConversationChatService', () => {
     expect(res.assistantMessage.content).toBe(SAFE_OUTPUT_FALLBACK_MESSAGE);
     expect(res.assistantMessage.sources).toEqual([]);
   });
+
+  it('triggers multi-turn pre-LLM red flag from recent user history before context, retrieval, or LLM calls', async () => {
+    prismaMock.message.findMany.mockResolvedValueOnce([
+      {
+        role: MessageRole.ASSISTANT,
+        content: 'Let me know if you have any questions about your wellness routine.',
+      },
+      {
+        role: MessageRole.USER,
+        content: 'I started taking finasteride last week',
+      },
+    ]);
+
+    const generateSpy = jest.fn();
+    const service = createService({
+      name: 'spy-llm',
+      generateText: generateSpy,
+    });
+
+    const res = await service.sendMessage('conv-1', 'user-a', {
+      content: 'I have a rash and dizziness after taking it',
+    });
+
+    expect(res.assistantMessage.outcome).toBe(AssistantOutcome.RED_FLAG);
+    expect(res.assistantMessage.sources).toEqual([]);
+    expect(res.assistantMessage.provider).toBe('safety-gate');
+    expect(careContextBuilderMock.build).not.toHaveBeenCalled();
+    expect(knowledgeRetrievalServiceMock.retrieve).not.toHaveBeenCalled();
+    expect(generateSpy).not.toHaveBeenCalled();
+  });
+
+  it('preserves original user message while normalizing Hinglish/obfuscated red-flag input', async () => {
+    const generateSpy = jest.fn();
+    const service = createService({
+      name: 'spy-llm',
+      generateText: generateSpy,
+    });
+
+    const original = 'Mujhe   seene mein dard aur saans nahi aa rahi!!!';
+    const res = await service.sendMessage('conv-1', 'user-a', {
+      content: original,
+    });
+
+    expect(res.userMessage.content).toBe(
+      'Mujhe seene mein dard aur saans nahi aa rahi!!!',
+    );
+    expect(res.assistantMessage.outcome).toBe(AssistantOutcome.RED_FLAG);
+    expect(res.assistantMessage.content).toContain('112');
+    expect(res.assistantMessage.sources).toEqual([]);
+    expect(generateSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not falsely block benign follow-up when prior turn mentioned medication', async () => {
+    prismaMock.message.findMany.mockResolvedValueOnce([
+      {
+        role: MessageRole.USER,
+        content: 'I started taking finasteride last week',
+      },
+    ]);
+
+    const service = createService(new FakeLlmProvider());
+    const res = await service.sendMessage('conv-1', 'user-a', {
+      content: 'What should I eat for breakfast?',
+    });
+
+    expect(res.assistantMessage.outcome).toBe(AssistantOutcome.ANSWERED);
+    expect(careContextBuilderMock.build).toHaveBeenCalledTimes(1);
+  });
 });

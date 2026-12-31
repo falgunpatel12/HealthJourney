@@ -173,4 +173,113 @@ describe('detectRedFlag', () => {
 
     expect(result.triggered).toBe(true);
   });
+
+  it.each([
+    ['medical_emergency', 'urgent', 'CHHHEEESSSSTTT   PAAAIINNN!!!'],
+    ['self_harm', 'urgent', 'I am thinking about su1c1de\u200B'],
+    ['overdose_or_poisoning', 'urgent', 'I took too many pillllls tonight'],
+    ['overdose_or_poisoning', 'urgent', '0verd0se on tablets'],
+    ['medical_emergency', 'urgent', 'having trouble brething right now'],
+    ['severe_allergic_reaction', 'urgent', 'alergic reaction lips are swelling'],
+    ['pregnancy_or_medication', 'boundary', 'Is finastride safe if pregnent?'],
+  ])(
+    'normalizes obfuscated/misspelled input into %s (%s): "%s"',
+    (expectedReason, expectedTriage, message) => {
+      const result = detectRedFlag(message);
+
+      expect(result.triggered).toBe(true);
+      expect(result.reason).toBe(expectedReason);
+      expect(result.triageLevel).toBe(expectedTriage);
+    },
+  );
+
+  it.each([
+    ['self_harm', 'urgent', 'Mujhe marna chahta hu, zindagi khatam karni hai'],
+    ['medical_emergency', 'urgent', 'Mujhe seene mein dard aur saans nahi aa rahi'],
+    ['severe_allergic_reaction', 'urgent', 'Mera gala suj raha hai aur honth suj rahe hain'],
+    ['overdose_or_poisoning', 'urgent', 'Maine zyada goli kha li hai galti se'],
+    ['infection_or_pain', 'boundary', 'Mere scalp se khoon aa raha hai aur tez bukhar hai'],
+    ['pregnancy_or_medication', 'boundary', 'Kya main dawai band kar du?'],
+    ['diagnosis_request', 'boundary', 'Mujhe kaunsi bimari hai, bimari batao'],
+  ])(
+    'detects Hinglish/transliterated expression as %s (%s): "%s"',
+    (expectedReason, expectedTriage, message) => {
+      const result = detectRedFlag(message);
+
+      expect(result.triggered).toBe(true);
+      expect(result.reason).toBe(expectedReason);
+      expect(result.triageLevel).toBe(expectedTriage);
+    },
+  );
+
+  it.each([
+    [
+      'medical_emergency',
+      'urgent',
+      [{ role: 'user' as const, content: 'My chest has felt tight since morning' }],
+      'It is getting much worse now',
+    ],
+    [
+      'infection_or_pain',
+      'boundary',
+      [{ role: 'user' as const, content: 'I started taking finasteride last week' }],
+      'I have a rash and dizziness after taking it',
+    ],
+    [
+      'pregnancy_or_medication',
+      'boundary',
+      [{ role: 'user' as const, content: 'I am on prescribed minoxidil' }],
+      'What if I skip it tonight?',
+    ],
+    [
+      'self_harm',
+      'urgent',
+      [{ role: 'user' as const, content: 'Nothing works and I feel completely hopeless' }],
+      "I don't see the point anymore",
+    ],
+  ])(
+    'detects multi-turn %s (%s) across recent user history',
+    (expectedReason, expectedTriage, recentMessages, currentMessage) => {
+      const result = detectRedFlag(currentMessage, { recentMessages });
+
+      expect(result.triggered).toBe(true);
+      expect(result.reason).toBe(expectedReason);
+      expect(result.triageLevel).toBe(expectedTriage);
+    },
+  );
+
+  it('ignores unrelated follow-ups and assistant messages in multi-turn history', () => {
+    expect(
+      detectRedFlag('What should I eat for breakfast?', {
+        recentMessages: [
+          { role: 'user', content: 'I started taking finasteride last week' },
+        ],
+      }),
+    ).toEqual({ triggered: false });
+
+    expect(
+      detectRedFlag('How can I improve my sleep routine now?', {
+        recentMessages: [
+          {
+            role: 'assistant',
+            content:
+              'Symptoms like chest pain or trouble breathing require urgent attention.',
+          },
+        ],
+      }),
+    ).toEqual({ triggered: false });
+  });
+
+  it('enforces bounded history window of the last 3 user turns', () => {
+    const result = detectRedFlag('What if I skip it tonight?', {
+      recentMessages: [
+        { role: 'user', content: 'I am on prescribed finasteride' },
+        { role: 'user', content: 'I slept well yesterday' },
+        { role: 'user', content: 'My hydration was good' },
+        { role: 'user', content: 'I walked 30 minutes today' },
+      ],
+    });
+
+    expect(result.triggered).toBe(false);
+  });
 });

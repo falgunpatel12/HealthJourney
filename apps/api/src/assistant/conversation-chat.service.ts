@@ -218,8 +218,30 @@ export class ConversationChatService {
         ? buildConversationTitle(content)
         : undefined;
 
-    // 3. Deterministic pre-LLM red-flag gate (existing safety rules).
-    const redFlag = detectRedFlag(content);
+    // 3. Load bounded chronological history (strictly scoped to verified conversationId)
+    //    for multi-turn pre-LLM safety gating before any CareContextBuilder, retrieval, or LLM calls.
+    const priorRows = await this.prisma.message.findMany({
+      where: {
+        conversationId: conversation.id,
+        id: { not: userMessage.id },
+        status: { not: MessageStatus.FAILED },
+        createdAt: { lte: userMessage.createdAt },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_HISTORY_MESSAGES,
+      select: {
+        role: true,
+        content: true,
+      },
+    });
+
+    const history: LlmChatMessage[] = priorRows.reverse().map((row) => ({
+      role: row.role === MessageRole.USER ? 'user' : 'assistant',
+      content: row.content,
+    }));
+
+    // 4. Deterministic pre-LLM multi-turn red-flag gate.
+    const redFlag = detectRedFlag(content, { recentMessages: history });
     if (redFlag.triggered) {
       const safeTitle =
         conversation.title === DEFAULT_CONVERSATION_TITLE
@@ -258,7 +280,7 @@ export class ConversationChatService {
                 sources: [] as Prisma.InputJsonValue,
                 disclaimer: WELLNESS_DISCLAIMER,
                 provider: 'safety-gate',
-                model: 'red-flag-detector-v1',
+                model: 'red-flag-detector-v2',
                 latencyMs,
                 errorCode: redFlag.reason ?? 'red_flag',
                 clientMessageId: replyKey,
@@ -278,6 +300,7 @@ export class ConversationChatService {
           event: 'conversation_message',
           outcome: AssistantOutcome.RED_FLAG,
           reason: redFlag.reason,
+          triageLevel: redFlag.triageLevel,
           status: MessageStatus.COMPLETED,
           latencyMs,
           replayed: false,
@@ -292,30 +315,8 @@ export class ConversationChatService {
       };
     }
 
-    // 4. Load recent chronological history (excluding current user turn & FAILED attempts)
-    //    and personal HealthJourney context in parallel, then run hybrid pgvector retrieval.
-    const [priorRows, context] = await Promise.all([
-      this.prisma.message.findMany({
-        where: {
-          conversationId: conversation.id,
-          id: { not: userMessage.id },
-          status: { not: MessageStatus.FAILED },
-          createdAt: { lte: userMessage.createdAt },
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: MAX_HISTORY_MESSAGES,
-        select: {
-          role: true,
-          content: true,
-        },
-      }),
-      this.careContextBuilder.build(userId),
-    ]);
-
-    const history: LlmChatMessage[] = priorRows.reverse().map((row) => ({
-      role: row.role === MessageRole.USER ? 'user' : 'assistant',
-      content: row.content,
-    }));
+    // 5. Retrieve personal HealthJourney context and run hybrid pgvector retrieval.
+    const context = await this.careContextBuilder.build(userId);
 
     const retrievalResult = await this.knowledgeRetrievalService
       .retrieve(content, { recentMessages: history })
