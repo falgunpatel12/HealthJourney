@@ -20,6 +20,9 @@ describe('PushNotificationService & NotificationDispatcherService', () => {
       update: jest.fn(),
       findMany: jest.fn(),
     },
+    notificationPreference: {
+      findUnique: jest.fn(),
+    },
     notificationDeliveryAttempt: {
       create: jest.fn(),
       findFirst: jest.fn(),
@@ -203,5 +206,69 @@ describe('PushNotificationService & NotificationDispatcherService', () => {
     expect(dispatchRes.skipped).toBe(true);
     expect(receiptRes.skipped).toBe(true);
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('cancels notification at dispatch when category is opted out and preserves in-app when pushEnabled is false', async () => {
+    prismaMock.notificationPreference.findUnique.mockResolvedValueOnce({
+      pushEnabled: true,
+      inAppEnabled: true,
+      activityReminders: false,
+      adaptiveSuggestions: true,
+      streakMilestones: true,
+      weeklySummaries: true,
+      coachFollowups: true,
+      quietHoursStart: null,
+      quietHoursEnd: null,
+      timezone: 'Asia/Kolkata',
+    });
+
+    const catCancelled = await pushService.deliverNotification({
+      id: 'notif-optout',
+      userId: 'user-1',
+      type: 'ACTIVITY_REMINDER',
+      channel: NotificationChannel.BOTH,
+      title: 'Reminder',
+      body: 'Body',
+      deepLink: null,
+      retryCount: 0,
+      maxRetries: 3,
+    });
+    expect(catCancelled.outcome).toBe('CANCELLED');
+    expect(fakeTransport.sentMessages).toHaveLength(0);
+
+    prismaMock.notificationPreference.findUnique.mockResolvedValueOnce({
+      pushEnabled: false,
+      inAppEnabled: true,
+      activityReminders: true,
+      adaptiveSuggestions: true,
+      streakMilestones: true,
+      weeklySummaries: true,
+      coachFollowups: true,
+      quietHoursStart: null,
+      quietHoursEnd: null,
+      timezone: 'Asia/Kolkata',
+    });
+
+    const pushDisabled = await pushService.deliverNotification({
+      id: 'notif-inapp-only',
+      userId: 'user-1',
+      type: 'STREAK_MILESTONE',
+      channel: NotificationChannel.BOTH,
+      title: '3-day streak',
+      body: 'Nice work!',
+      deepLink: null,
+      retryCount: 0,
+      maxRetries: 3,
+    });
+    expect(pushDisabled.outcome).toBe('SENT');
+    expect(fakeTransport.sentMessages).toHaveLength(0);
+    expect(prismaMock.notification.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          channel: NotificationChannel.IN_APP,
+          status: NotificationStatus.SENT,
+        }),
+      }),
+    );
   });
 });

@@ -2,8 +2,13 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   NotificationChannel,
   NotificationStatus,
+  NotificationType,
   type Notification,
 } from '@prisma/client';
+import {
+  getZonedDateTimeParts,
+  isWithinQuietHours,
+} from '../common/utils/date.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   PermanentPushTransportError,
@@ -18,10 +23,38 @@ import {
 
 const BASE_BACKOFF_MS = 60_000;
 const RETRYABLE_EXPO_ERRORS = new Set(['MessageRateExceeded']);
+const QUIET_HOURS_DEFER_MS = 15 * 60_000;
 
 function computeNextRetryAt(retryCount: number, now: Date): Date {
   const delayMs = BASE_BACKOFF_MS * Math.pow(2, Math.max(0, retryCount));
   return new Date(now.getTime() + delayMs);
+}
+
+function isCategoryEnabledForPrefs(
+  type: NotificationType | undefined,
+  prefs: {
+    activityReminders: boolean;
+    adaptiveSuggestions: boolean;
+    streakMilestones: boolean;
+    weeklySummaries: boolean;
+    coachFollowups: boolean;
+  },
+): boolean {
+  switch (type) {
+    case NotificationType.ACTIVITY_REMINDER:
+    case NotificationType.MISSED_ACTIVITY_NUDGE:
+      return prefs.activityReminders;
+    case NotificationType.ADAPTIVE_SUGGESTION:
+      return prefs.adaptiveSuggestions;
+    case NotificationType.STREAK_MILESTONE:
+      return prefs.streakMilestones;
+    case NotificationType.WEEKLY_SUMMARY:
+      return prefs.weeklySummaries;
+    case NotificationType.COACH_FOLLOWUP:
+      return prefs.coachFollowups;
+    default:
+      return true;
+  }
 }
 
 @Injectable()
@@ -44,9 +77,93 @@ export class PushNotificationService {
       | 'deepLink'
       | 'retryCount'
       | 'maxRetries'
-    >,
-  ): Promise<{ outcome: 'SENT' | 'RETRY_SCHEDULED' | 'FAILED' }> {
+    > & { type?: NotificationType },
+  ): Promise<{
+    outcome: 'SENT' | 'RETRY_SCHEDULED' | 'FAILED' | 'CANCELLED' | 'DEFERRED';
+  }> {
     const now = new Date();
+
+    const prefs = this.prisma.notificationPreference?.findUnique
+      ? await this.prisma.notificationPreference.findUnique({
+          where: { userId: notification.userId },
+        })
+      : null;
+
+    if (prefs) {
+      if (!isCategoryEnabledForPrefs(notification.type, prefs)) {
+        await this.prisma.notification.update({
+          where: { id: notification.id },
+          data: {
+            status: NotificationStatus.CANCELLED,
+            nextRetryAt: null,
+          },
+        });
+        return { outcome: 'CANCELLED' };
+      }
+
+      if (!prefs.pushEnabled && !prefs.inAppEnabled) {
+        await this.prisma.notification.update({
+          where: { id: notification.id },
+          data: {
+            status: NotificationStatus.CANCELLED,
+            nextRetryAt: null,
+          },
+        });
+        return { outcome: 'CANCELLED' };
+      }
+
+      if (!prefs.pushEnabled) {
+        if (notification.channel === NotificationChannel.PUSH) {
+          await this.prisma.notification.update({
+            where: { id: notification.id },
+            data: {
+              status: NotificationStatus.CANCELLED,
+              nextRetryAt: null,
+            },
+          });
+          return { outcome: 'CANCELLED' };
+        }
+
+        await this.prisma.notification.update({
+          where: { id: notification.id },
+          data: {
+            channel: NotificationChannel.IN_APP,
+            status: NotificationStatus.SENT,
+            sentAt: now,
+            lastError: null,
+            nextRetryAt: null,
+          },
+        });
+        return { outcome: 'SENT' };
+      }
+
+      if (notification.channel !== NotificationChannel.IN_APP) {
+        try {
+          const local = getZonedDateTimeParts(
+            now,
+            prefs.timezone || 'Asia/Kolkata',
+          );
+          if (
+            isWithinQuietHours(
+              local.minutesOfDay,
+              prefs.quietHoursStart,
+              prefs.quietHoursEnd,
+            )
+          ) {
+            await this.prisma.notification.update({
+              where: { id: notification.id },
+              data: {
+                status: NotificationStatus.PENDING,
+                scheduledFor: new Date(now.getTime() + QUIET_HOURS_DEFER_MS),
+              },
+            });
+            return { outcome: 'DEFERRED' };
+          }
+        } catch {
+          // Ignore malformed timezone and proceed safely
+        }
+      }
+    }
 
     if (notification.channel === NotificationChannel.IN_APP) {
       await this.prisma.notification.update({

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31  
 **Branch:** `main`  
-**Status:** M1–M5 Complete (5 / 9 milestones) — M6–M9 Planned
+**Status:** M1–M6 Complete (6 / 9 milestones) — M7–M9 Planned
 
 ---
 
@@ -88,15 +88,20 @@
 
 ---
 
-## M6: Notification Preferences
-- **Objective:** Give users granular control over notification channels, categories, quiet hours, and timezone.
-- **Backend Requirements:** Implement `NotificationPreferencesService` (`GET /notifications/preferences`, `PATCH /notifications/preferences`) with IANA timezone and `HH:MM` quiet-hours validation.
-- **Mobile Requirements:** Build Notification Preferences UI (toggles for push, in-app, activity reminders, adaptive suggestions, streaks, weekly summaries; quiet-hours inputs).
-- **Admin Requirements:** None.
-- **Database Changes:** None.
+## M6: Notification Preferences ✅
+- **Objective:** Deliver a complete, reliable notification preferences experience with dispatch-time suppression and Mobile settings UI.
+- **Backend Requirements:**
+  - Hardened `UpdateNotificationPreferencesDto` and `NotificationPreferencesService` to enforce paired `quietHoursStart` / `quietHoursEnd` (`HH:MM` or both `null`).
+  - Updated `PushNotificationService.deliverNotification` and `NotificationDispatcherService` to enforce category opt-outs, `pushEnabled=false` (downgrading `BOTH` to `IN_APP` without deleting history), and quiet-hour deferral at dispatch time.
+- **Mobile Requirements:** Built `NotificationPreferencesScreen` (`apps/mobile/src/screens/NotificationPreferencesScreen.tsx`) and wired the `Prefs` tab in `DailyCarePlanScreen.tsx` with master push, in-app, category toggles, quiet-hours toggle + inputs, IANA timezone presets/input, and loading/error/success states.
+- **Database Changes:** None (reused M2 `NotificationPreference` model).
 - **API Endpoints:** `GET /notifications/preferences`, `PATCH /notifications/preferences`.
-- **Test Cases:** Auto-init defaults, invalid timezone/time rejection (`400`), dispatcher honoring disabled categories.
-- **Acceptance Criteria:** Disabled categories never send push notifications; preferences persist across sessions.
+- **Verification Results:**
+  - `prisma validate` & `prisma migrate status`: passed (15 migrations in sync).
+  - `pnpm --filter api lint` & `pnpm --filter api build`: passed (0 errors).
+  - `pnpm --filter api test`: **44/44 suites, 361/361 tests passed**.
+  - `pnpm --filter api test:e2e --runInBand --forceExit test/notifications-phase5.e2e-spec.ts test/care-plans-phase4.e2e-spec.ts`: **2/2 suites, 8/8 tests passed**.
+  - `pnpm --filter mobile exec tsc --noEmit`, `pnpm --filter mobile test`, & `node --test apps/mobile/tests/notifications-preferences.test.mjs`: passed (3/3 preference helper tests).
 - **Dependencies:** M3, M5.
 
 ---

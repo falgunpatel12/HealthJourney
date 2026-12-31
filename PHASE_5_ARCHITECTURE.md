@@ -131,6 +131,13 @@ Because the deployment topology (`render.yaml` + `docker-compose.yml`) uses a si
 - **Environment Configuration:** Controlled by `NOTIFICATIONS_ENABLED` (`"false"` default), `EXPO_PUSH_ACCESS_TOKEN` (optional), and `NOTIFICATIONS_BATCH_SIZE` (`1..500`, default `50`).
 - **Care-Plan Reminder Planner (`CarePlanReminderService`):** Scans bounded `PENDING` activities on `ACTIVE` care plans every 5 minutes (`NotificationSchedulerService.handleReminderPlanningCron`), evaluates user local `dateKey` & `minutesOfDay` via `getZonedDateTimeParts` (`Intl.DateTimeFormat`), enforces `isWithinQuietHours` & user opt-outs, generates privacy-safe category reminders (`REMINDER_LEAD_MINUTES`, default 15m), missed-activity nudges (`MISSED_ACTIVITY_GRACE_MINUTES`, default 60m), and 3/7/14/30-day streak milestone notifications via `CarePlanProgressService` with deterministic `idempotencyKey`s.
 - **Custom Reminder Schedules (`ReminderSchedule` + `ReminderScheduleService`):** Supports user-defined daily/weekly/custom-day schedules (capped at 20 per user), deterministic conflict-free smart time suggestions (`GET /notifications/reminders/suggestions`, clearly marked `isConfirmedSchedule: false`), pause/resume/edit/delete with automatic cancellation of obsolete `PENDING` notifications, and Mobile `RemindersScreen` integration.
+- **Notification Preferences & Dispatch-Time Suppression (`NotificationPreferencesService` + `PushNotificationService`):**
+  - `NotificationPreference` defaults: `pushEnabled=true`, `inAppEnabled=true`, `activityReminders=true`, `adaptiveSuggestions=true`, `streakMilestones=true`, `weeklySummaries=true`, `coachFollowups=true`, `quietHoursStart=null`, `quietHoursEnd=null`, `timezone="Asia/Kolkata"`.
+  - `activityReminders` governs care-plan activity reminders, missed-activity nudges, and custom reminder schedules.
+  - Paired quiet hours: `quietHoursStart` and `quietHoursEnd` must both be valid `HH:MM` or both `null` (to disable).
+  - Dispatch-time enforcement in `PushNotificationService.deliverNotification`: cancels `PENDING` notifications whose category is disabled; when `pushEnabled=false`, downgrades `BOTH` to `IN_APP` & `SENT` (preserving in-app history) or cancels `PUSH`-only; defers push notifications during local quiet hours by 15 minutes.
+  - Mobile `NotificationPreferencesScreen` (`apps/mobile/src/screens/NotificationPreferencesScreen.tsx`) exposes channel, category, quiet-hours, and timezone controls while keeping OS device permissions separate.
+
 
 
 

@@ -15,6 +15,7 @@ describe('Notifications Foundation Services', () => {
     },
     notificationPreference: {
       upsert: jest.fn(),
+      findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn(),
     },
     notification: {
@@ -121,6 +122,36 @@ describe('Notifications Foundation Services', () => {
 
       expect(updated.pushEnabled).toBe(false);
       expect(updated.timezone).toBe('UTC');
+    });
+
+    it('rejects unpaired quietHoursStart without quietHoursEnd and allows clearing both to null', async () => {
+      prismaMock.notificationPreference.findUnique.mockResolvedValueOnce({
+        quietHoursStart: null,
+        quietHoursEnd: null,
+      });
+
+      await expect(
+        preferencesService.updatePreferences('user-1', {
+          quietHoursStart: '22:00',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      prismaMock.notificationPreference.findUnique.mockResolvedValueOnce({
+        quietHoursStart: '22:00',
+        quietHoursEnd: '07:00',
+      });
+      prismaMock.notificationPreference.upsert.mockResolvedValueOnce({
+        id: 'pref-1',
+        quietHoursStart: null,
+        quietHoursEnd: null,
+      });
+
+      const cleared = await preferencesService.updatePreferences('user-1', {
+        quietHoursStart: null,
+        quietHoursEnd: null,
+      });
+      expect(cleared.quietHoursStart).toBeNull();
+      expect(cleared.quietHoursEnd).toBeNull();
     });
   });
 

@@ -428,4 +428,33 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
       .set('Authorization', `Bearer ${userAToken}`)
       .expect(200);
   });
+
+  it('supports disabling quiet hours with null and toggling pushEnabled without deleting history', async () => {
+    const clearRes = await request(app.getHttpServer())
+      .patch('/notifications/preferences')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        pushEnabled: false,
+        quietHoursStart: null,
+        quietHoursEnd: null,
+      })
+      .expect(200);
+    expect((clearRes.body as { pushEnabled: boolean }).pushEnabled).toBe(false);
+    expect((clearRes.body as { quietHoursStart: string | null }).quietHoursStart).toBeNull();
+
+    // Unpaired quietHoursStart without quietHoursEnd is rejected
+    await request(app.getHttpServer())
+      .patch('/notifications/preferences')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ quietHoursStart: '22:00' })
+      .expect(400);
+
+    // Re-enable pushEnabled
+    const reenableRes = await request(app.getHttpServer())
+      .patch('/notifications/preferences')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ pushEnabled: true })
+      .expect(200);
+    expect((reenableRes.body as { pushEnabled: boolean }).pushEnabled).toBe(true);
+  });
 });

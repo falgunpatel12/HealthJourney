@@ -36,6 +36,7 @@ import type {
   CarePlanRecommendationItem,
   CarePlanScheduleResponse,
 } from '../types/api';
+import { NotificationPreferencesScreen } from './NotificationPreferencesScreen';
 import { RemindersScreen } from './RemindersScreen';
 
 interface DailyCarePlanScreenProps {
@@ -49,7 +50,8 @@ type ViewMode =
   | 'progress'
   | 'adapt'
   | 'recs'
-  | 'reminders';
+  | 'reminders'
+  | 'prefs';
 
 const FEEDBACK_OPTIONS: Array<{ type: CarePlanFeedbackType; label: string }> = [
   { type: 'HELPFUL', label: 'Helpful' },
@@ -588,6 +590,7 @@ export function DailyCarePlanScreen({
             { id: 'adapt', label: 'Adapt' },
             { id: 'recs', label: 'Recs' },
             { id: 'reminders', label: 'Remind' },
+            { id: 'prefs', label: 'Prefs' },
           ] as const
         ).map((item) => (
           <Pressable
@@ -621,7 +624,9 @@ export function DailyCarePlanScreen({
 
       {actionError ? <Text style={styles.errorBanner}>{actionError}</Text> : null}
 
-      {viewMode === 'reminders' ? (
+      {viewMode === 'prefs' ? (
+        <NotificationPreferencesScreen token={token} onLogout={onLogout} />
+      ) : viewMode === 'reminders' ? (
         <RemindersScreen token={token} onLogout={onLogout} />
       ) : viewMode === 'progress' ? (
         progress ? (

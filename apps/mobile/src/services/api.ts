@@ -514,6 +514,29 @@ export function deleteReminderSchedule(token: string, scheduleId: string) {
   );
 }
 
+export function getNotificationPreferences(token: string) {
+  return request<import('../types/api').NotificationPreferencesItem>(
+    '/notifications/preferences',
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function updateNotificationPreferences(
+  token: string,
+  input: import('../types/api').UpdateNotificationPreferencesInput,
+) {
+  return request<import('../types/api').NotificationPreferencesItem>(
+    '/notifications/preferences',
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
+
 
 
 

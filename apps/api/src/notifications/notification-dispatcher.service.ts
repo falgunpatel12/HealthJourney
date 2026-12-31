@@ -88,7 +88,7 @@ export class NotificationDispatcherService {
           await this.pushNotificationService.deliverNotification(notification);
         if (res.outcome === 'SENT') sent += 1;
         else if (res.outcome === 'RETRY_SCHEDULED') retryScheduled += 1;
-        else failed += 1;
+        else if (res.outcome === 'FAILED') failed += 1;
       } catch (error) {
         failed += 1;
         this.logger.error(

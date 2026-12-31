@@ -66,6 +66,30 @@ export class NotificationPreferencesService {
     const validatedTimezone =
       dto.timezone !== undefined ? assertValidTimezone(dto.timezone) : undefined;
 
+    if (
+      dto.quietHoursStart !== undefined ||
+      dto.quietHoursEnd !== undefined
+    ) {
+      const existing = await this.prisma.notificationPreference.findUnique({
+        where: { userId },
+        select: { quietHoursStart: true, quietHoursEnd: true },
+      });
+      const nextStart =
+        dto.quietHoursStart !== undefined
+          ? dto.quietHoursStart
+          : (existing?.quietHoursStart ?? null);
+      const nextEnd =
+        dto.quietHoursEnd !== undefined
+          ? dto.quietHoursEnd
+          : (existing?.quietHoursEnd ?? null);
+
+      if ((nextStart === null) !== (nextEnd === null)) {
+        throw new BadRequestException(
+          'quietHoursStart and quietHoursEnd must both be set or both be null',
+        );
+      }
+    }
+
     const updateData = {
       ...(dto.pushEnabled !== undefined ? { pushEnabled: dto.pushEnabled } : {}),
       ...(dto.inAppEnabled !== undefined

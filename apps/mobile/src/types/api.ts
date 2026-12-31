@@ -429,6 +429,36 @@ export interface SuggestedReminderTimesResponse {
   suggestions: SuggestedReminderTimeItem[];
 }
 
+export interface NotificationPreferencesItem {
+  id: string;
+  pushEnabled: boolean;
+  inAppEnabled: boolean;
+  activityReminders: boolean;
+  adaptiveSuggestions: boolean;
+  streakMilestones: boolean;
+  weeklySummaries: boolean;
+  coachFollowups: boolean;
+  quietHoursStart?: string | null;
+  quietHoursEnd?: string | null;
+  timezone: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateNotificationPreferencesInput {
+  pushEnabled?: boolean;
+  inAppEnabled?: boolean;
+  activityReminders?: boolean;
+  adaptiveSuggestions?: boolean;
+  streakMilestones?: boolean;
+  weeklySummaries?: boolean;
+  coachFollowups?: boolean;
+  quietHoursStart?: string | null;
+  quietHoursEnd?: string | null;
+  timezone?: string;
+}
+
+
 
 
 

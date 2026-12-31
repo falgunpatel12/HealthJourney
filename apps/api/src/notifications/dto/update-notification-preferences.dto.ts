@@ -5,6 +5,7 @@ import {
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class UpdateNotificationPreferencesDto {
@@ -45,6 +46,7 @@ export class UpdateNotificationPreferencesDto {
 
   @ApiPropertyOptional({ example: '22:00', nullable: true })
   @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
   @IsString()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
     message: 'quietHoursStart must use HH:MM (24-hour) format',
@@ -53,6 +55,7 @@ export class UpdateNotificationPreferencesDto {
 
   @ApiPropertyOptional({ example: '07:00', nullable: true })
   @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
   @IsString()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
     message: 'quietHoursEnd must use HH:MM (24-hour) format',
