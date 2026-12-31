@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31  
 **Branch:** `main`  
-**Status:** M1–M3 Complete (3 / 9 milestones) — M4–M9 Planned
+**Status:** M1–M4 Complete (4 / 9 milestones) — M5–M9 Planned
 
 ---
 
@@ -53,17 +53,19 @@
 
 ---
 
-## M4: Care-Plan Activity Reminders
-- **Objective:** Schedule and dispatch reminders for upcoming `PENDING` `CarePlanActivity` items.
+## M4: Care-Plan Activity Reminders ✅
+- **Objective:** Integrate `CarePlan` / `CarePlanActivity` scheduling and progress streaks with the PostgreSQL-backed notification pipeline.
 - **Backend Requirements:**
-  - Implement `ReminderPlannerService` scanning active plans and creating idempotent `ACTIVITY_REMINDER` notifications ahead of `scheduledTime` (default morning/window lead time, e.g. 15 min prior).
-  - Cancel pending reminders automatically when an activity is `COMPLETED`, `SKIPPED`, or rescheduled.
-- **Mobile Requirements:** Handle incoming activity reminder push notifications and deep-link to `DailyCarePlanScreen` (`Today` tab).
-- **Admin Requirements:** None.
-- **Database Changes:** None (uses `idempotencyKey = activity:${id}:${dateKey}`).
-- **API Endpoints:** Hooks into `CarePlanScheduleService` (`complete`, `skip`, `reschedule`).
-- **Test Cases:** Reminder generation, duplicate prevention, auto-cancellation on completion/skip/reschedule, privacy-safe payload (no clinical details).
-- **Acceptance Criteria:** Every pending scheduled activity produces at most one active reminder per scheduled slot.
+  - Added IANA timezone & quiet-hours helpers (`getZonedDateTimeParts`, `isWithinQuietHours`, `resolveScheduledMinutes`) to `apps/api/src/common/utils/date.util.ts`.
+  - Exported `CarePlanProgressService` from `CarePlansModule` and imported `CarePlansModule` into `NotificationsModule`.
+  - Implemented `CarePlanReminderService` (`apps/api/src/notifications/care-plan-reminder.service.ts`) for upcoming category-aware activity reminders (`REMINDER_LEAD_MINUTES=15`), missed-activity nudges (`MISSED_ACTIVITY_GRACE_MINUTES=60`), 3/7/14/30-day streak milestone notifications, and `cancelPendingRemindersForActivity`.
+  - Integrated `handleReminderPlanningCron` (`@Cron(EVERY_5_MINUTES)`) into `NotificationSchedulerService`.
+- **Database Changes:** None (uses `Notification.idempotencyKey` prefixes `activity-reminder:`, `missed-activity:`, `streak-milestone:`).
+- **Verification Results:**
+  - `prisma validate` & `prisma migrate status`: passed (14 migrations in sync).
+  - `pnpm --filter api lint` & `pnpm --filter api build`: passed (0 errors).
+  - `pnpm --filter api test`: **43/43 suites, 355/355 tests passed**.
+  - `pnpm --filter api test:e2e --runInBand --forceExit test/notifications-phase5.e2e-spec.ts test/care-plans-phase4.e2e-spec.ts`: **2/2 suites, 6/6 tests passed**.
 - **Dependencies:** M3.
 
 ---

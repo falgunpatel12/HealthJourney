@@ -129,4 +129,6 @@ Because the deployment topology (`render.yaml` + `docker-compose.yml`) uses a si
 - **Non-Blocking Dispatch:** Cron/interval worker runs out-of-band with bounded batch size (`NOTIFICATIONS_BATCH_SIZE`, default `50`), `AbortSignal.timeout(10_000)`, `FOR UPDATE SKIP LOCKED` atomic claiming, and exponential backoff (`1m`, `2m`, `4m`).
 - **Idempotent Receipt Checking:** `NotificationDeliveryAttempt` records every ticket and receipt check; `Notification.receiptCheckedAt` & `expoReceiptStatus` prevent re-checking already-processed receipts.
 - **Environment Configuration:** Controlled by `NOTIFICATIONS_ENABLED` (`"false"` default), `EXPO_PUSH_ACCESS_TOKEN` (optional), and `NOTIFICATIONS_BATCH_SIZE` (`1..500`, default `50`).
+- **Care-Plan Reminder Planner (`CarePlanReminderService`):** Scans bounded `PENDING` activities on `ACTIVE` care plans every 5 minutes (`NotificationSchedulerService.handleReminderPlanningCron`), evaluates user local `dateKey` & `minutesOfDay` via `getZonedDateTimeParts` (`Intl.DateTimeFormat`), enforces `isWithinQuietHours` & user opt-outs, generates privacy-safe category reminders (`REMINDER_LEAD_MINUTES`, default 15m), missed-activity nudges (`MISSED_ACTIVITY_GRACE_MINUTES`, default 60m), and 3/7/14/30-day streak milestone notifications via `CarePlanProgressService` with deterministic `idempotencyKey`s.
+
 

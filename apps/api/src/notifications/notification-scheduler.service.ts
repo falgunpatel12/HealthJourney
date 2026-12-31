@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { CarePlanReminderService } from './care-plan-reminder.service';
 import { NotificationDispatcherService } from './notification-dispatcher.service';
 
 @Injectable()
@@ -7,8 +8,39 @@ export class NotificationSchedulerService {
   private readonly logger = new Logger(NotificationSchedulerService.name);
   private dispatchRunning = false;
   private receiptsRunning = false;
+  private planningRunning = false;
 
-  constructor(private readonly dispatcher: NotificationDispatcherService) {}
+  constructor(
+    private readonly dispatcher: NotificationDispatcherService,
+    private readonly reminderService: CarePlanReminderService,
+  ) {}
+
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async handleReminderPlanningCron(): Promise<void> {
+    if (!this.dispatcher.isEnabled() || this.planningRunning) return;
+    this.planningRunning = true;
+    try {
+      const result = await this.reminderService.runReminderPlanningCycle();
+      const total =
+        result.upcomingCreated + result.missedCreated + result.streakCreated;
+      if (total > 0) {
+        this.logger.log(
+          JSON.stringify({
+            event: 'care_plan_reminders_planned',
+            ...result,
+          }),
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Reminder planning cron error: ${
+          error instanceof Error ? error.message : 'unknown'
+        }`,
+      );
+    } finally {
+      this.planningRunning = false;
+    }
+  }
 
   @Cron(CronExpression.EVERY_MINUTE)
   async handleDispatchCron(): Promise<void> {

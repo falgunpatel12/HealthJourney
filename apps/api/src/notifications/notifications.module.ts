@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CarePlansModule } from '../care-plans/care-plans.module';
+import { CarePlanReminderService } from './care-plan-reminder.service';
 import { DeviceTokenService } from './device-token.service';
 import { ExpoPushTransport } from './expo-push.transport';
 import { FakePushTransport } from './fake-push.transport';
@@ -12,6 +14,7 @@ import { PushNotificationService } from './push-notification.service';
 import { PUSH_TRANSPORT } from './push-transport.interface';
 
 @Module({
+  imports: [CarePlansModule],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
@@ -33,6 +36,7 @@ import { PUSH_TRANSPORT } from './push-transport.interface';
     },
     PushNotificationService,
     NotificationDispatcherService,
+    CarePlanReminderService,
     NotificationSchedulerService,
   ],
   exports: [
@@ -41,6 +45,7 @@ import { PUSH_TRANSPORT } from './push-transport.interface';
     DeviceTokenService,
     PushNotificationService,
     NotificationDispatcherService,
+    CarePlanReminderService,
     PUSH_TRANSPORT,
   ],
 })

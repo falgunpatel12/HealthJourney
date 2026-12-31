@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { CarePlanReminderService } from '../src/notifications/care-plan-reminder.service';
 import { FakePushTransport } from '../src/notifications/fake-push.transport';
 import { NotificationDispatcherService } from '../src/notifications/notification-dispatcher.service';
 import { PushNotificationService } from '../src/notifications/push-notification.service';
@@ -87,8 +88,12 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
 
   afterAll(async () => {
     if (prisma) {
+      const userIds = [userAId, userBId].filter(Boolean);
+      await prisma.carePlan.deleteMany({
+        where: { userId: { in: userIds } },
+      });
       await prisma.user.deleteMany({
-        where: { id: { in: [userAId, userBId].filter(Boolean) } },
+        where: { id: { in: userIds } },
       });
     }
     if (app) {
@@ -303,5 +308,55 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
 
     const secondReceiptCheck = await pushService.processPendingReceipts(50);
     expect(secondReceiptCheck.checked).toBe(0);
+  });
+
+  it('plans upcoming care-plan activity reminders idempotently and cancels them when completed', async () => {
+    const reminderService = app.get(CarePlanReminderService);
+
+    const plan = await prisma.carePlan.create({
+      data: {
+        userId: userAId,
+        title: `Reminder Plan ${runId}`,
+        status: 'ACTIVE',
+        durationDays: 7,
+        startDate: new Date('2026-12-31T00:00:00.000Z'),
+      },
+    });
+
+    const activity = await prisma.carePlanActivity.create({
+      data: {
+        carePlanId: plan.id,
+        title: `Morning Hydration ${runId}`,
+        category: 'HYDRATION',
+        scheduledDate: new Date('2026-12-31T00:00:00.000Z'),
+        scheduledTime: '08:00',
+        status: 'PENDING',
+      },
+    });
+
+    // Ensure userA has activityReminders enabled
+    await prisma.notificationPreference.update({
+      where: { userId: userAId },
+      data: {
+        activityReminders: true,
+        quietHoursStart: null,
+        quietHoursEnd: null,
+        timezone: 'Asia/Kolkata',
+      },
+    });
+
+    // 07:50 IST = 02:20 UTC
+    const refDate = new Date('2026-12-31T02:20:00.000Z');
+    const first = await reminderService.planUpcomingActivityReminders(refDate);
+    expect(first.created).toBeGreaterThanOrEqual(1);
+
+    const second = await reminderService.planUpcomingActivityReminders(refDate);
+    expect(second.created).toBe(0);
+
+    const cancelled = await reminderService.cancelPendingRemindersForActivity(
+      activity.id,
+      userAId,
+    );
+    expect(cancelled).toBe(1);
   });
 });

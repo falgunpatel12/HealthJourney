@@ -20,5 +20,6 @@ import { CarePlansService } from './care-plans.service';
     CarePlanProgressService,
     CarePlanAdaptiveService,
   ],
+  exports: [CarePlanProgressService],
 })
 export class CarePlansModule {}
