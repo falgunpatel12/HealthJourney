@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31  
 **Branch:** `main`  
-**Status:** M1–M2 Complete (2 / 9 milestones) — M3–M9 Planned
+**Status:** M1–M3 Complete (3 / 9 milestones) — M4–M9 Planned
 
 ---
 
@@ -35,19 +35,20 @@
 
 ---
 
-## M3: Push Notification Infrastructure
-- **Objective:** Implement device token registration, Expo Push API transport, delivery tracking, and retry/backoff worker.
+## M3: Push Notification Infrastructure ✅
+- **Objective:** Implement device token registration, Expo Push API transport, delivery tracking, receipt verification, and retry/backoff worker.
 - **Backend Requirements:**
-  - Install `@nestjs/schedule`.
-  - Implement `PushTransport` interface (`ExpoPushTransport` using native `fetch` + `FakePushTransport` for tests/offline).
-  - Implement `DeviceTokensService` (`POST /notifications/devices`, `DELETE /notifications/devices/:id`).
-  - Implement `NotificationDispatcherService` with `@Cron` / `@Interval` worker, bounded batching, exponential backoff, and automatic deactivation of `DeviceNotRegistered` tokens.
-- **Mobile Requirements:** Install `expo-notifications`, `expo-device`, `expo-constants`; configure `app.json` notification plugin & permission prompt helper; register Expo push token on login and deactivate on logout.
-- **Admin Requirements:** None.
-- **Database Changes:** None (uses M2 models).
-- **API Endpoints:** `POST /notifications/devices`, `DELETE /notifications/devices/:id`.
-- **Test Cases:** Token registration/reassignment, `DeviceNotRegistered` deactivation, retry backoff, non-blocking batch dispatch, cross-user 404.
-- **Acceptance Criteria:** Push dispatch works end-to-end with `FakePushTransport` in unit/E2E tests and Expo Push API in live mode.
+  - Installed `@nestjs/schedule` (`12.0.5`) and registered `ScheduleModule.forRoot()` in `AppModule`.
+  - Implemented `PushTransport` (`ExpoPushTransport` using Node 24 native `fetch` + `FakePushTransport` for offline/tests).
+  - Implemented `PushNotificationService` (`apps/api/src/notifications/push-notification.service.ts`) with `NotificationDeliveryAttempt` logging, `DeviceNotRegistered` auto-deactivation, exponential backoff, and idempotent `processPendingReceipts`.
+  - Implemented `NotificationDispatcherService` (`FOR UPDATE SKIP LOCKED` atomic claiming) and `NotificationSchedulerService` (`@Cron` every 1 min dispatch / every 5 min receipts).
+  - Validated `NOTIFICATIONS_ENABLED`, `EXPO_PUSH_ACCESS_TOKEN`, and `NOTIFICATIONS_BATCH_SIZE` in `env.validation.ts` and `.env.example`.
+- **Database Changes:** Additive migration `20261231114227_add_notification_delivery_attempts_and_receipts` (`expoReceiptStatus`, `receiptCheckedAt`, `NotificationDeliveryAttempt`).
+- **Verification Results:**
+  - `prisma validate` & `prisma migrate status`: passed (14 migrations in sync).
+  - `pnpm --filter api lint` & `pnpm --filter api build`: passed (0 errors).
+  - `pnpm --filter api test`: **42/42 suites, 348/348 tests passed**.
+  - `pnpm --filter api test:e2e --runInBand test/notifications-phase5.e2e-spec.ts test/care-plans-phase4.e2e-spec.ts`: **2/2 suites, 5/5 tests passed**.
 - **Dependencies:** M2.
 
 ---

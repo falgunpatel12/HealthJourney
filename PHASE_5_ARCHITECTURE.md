@@ -126,4 +126,7 @@ Because the deployment topology (`render.yaml` + `docker-compose.yml`) uses a si
 - **Device Token Hygiene:** Re-registering an existing Expo token transfers/updates ownership only for the authenticated user and resets `isActive = true`; `DeviceNotRegistered` receipts automatically mark the token `isActive = false`.
 - **Duplicate Prevention:** Deterministic `idempotencyKey` (e.g., `activity:${activityId}:${dateKey}` or `streak:${userId}:${planId}:${streakDays}`) enforced at the DB level (`@unique`).
 - **Quiet Hours & Opt-Out:** If a scheduled reminder falls inside the user's `quietHoursStart..quietHoursEnd` window in their local `timezone`, push delivery is deferred until `quietHoursEnd` (or skipped if the category is disabled).
-- **Non-Blocking Dispatch:** Cron/interval worker runs out-of-band with bounded batch size (`50`), `AbortSignal.timeout(10_000)`, and exponential backoff (`1m`, `5m`, `15m`).
+- **Non-Blocking Dispatch:** Cron/interval worker runs out-of-band with bounded batch size (`NOTIFICATIONS_BATCH_SIZE`, default `50`), `AbortSignal.timeout(10_000)`, `FOR UPDATE SKIP LOCKED` atomic claiming, and exponential backoff (`1m`, `2m`, `4m`).
+- **Idempotent Receipt Checking:** `NotificationDeliveryAttempt` records every ticket and receipt check; `Notification.receiptCheckedAt` & `expoReceiptStatus` prevent re-checking already-processed receipts.
+- **Environment Configuration:** Controlled by `NOTIFICATIONS_ENABLED` (`"false"` default), `EXPO_PUSH_ACCESS_TOKEN` (optional), and `NOTIFICATIONS_BATCH_SIZE` (`1..500`, default `50`).
+

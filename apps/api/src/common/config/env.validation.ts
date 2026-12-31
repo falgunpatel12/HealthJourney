@@ -121,5 +121,17 @@ export function validateEnv(config: Record<string, unknown>) {
     }
   }
 
+  const notificationsBatchSize = parsePositiveInt(
+    config.NOTIFICATIONS_BATCH_SIZE,
+    50,
+    'NOTIFICATIONS_BATCH_SIZE',
+  );
+
+  if (notificationsBatchSize > 500) {
+    throw new Error(
+      'Environment variable NOTIFICATIONS_BATCH_SIZE must not exceed 500',
+    );
+  }
+
   return config;
 }

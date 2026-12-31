@@ -2,6 +2,9 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { FakePushTransport } from '../src/notifications/fake-push.transport';
+import { NotificationDispatcherService } from '../src/notifications/notification-dispatcher.service';
+import { PushNotificationService } from '../src/notifications/push-notification.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('Phase 5 Notifications Foundation (e2e)', () => {
@@ -260,5 +263,45 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
       .set('Authorization', `Bearer ${userAToken}`)
       .expect(200);
     expect((unreadRes.body as { data: unknown[] }).data).toHaveLength(2);
+  });
+
+  it('atomically claims due notifications without duplicate dispatch and processes receipts', async () => {
+    const dispatcher = app.get(NotificationDispatcherService);
+    const pushService = app.get(PushNotificationService);
+    const fakeTransport = app.get(FakePushTransport);
+    fakeTransport.reset();
+
+    await prisma.deviceToken.create({
+      data: {
+        userId: userAId,
+        token: `ExponentPushToken[concurrent-${runId}]`,
+        platform: 'IOS',
+        isActive: true,
+      },
+    });
+
+    const [claim1, claim2] = await Promise.all([
+      dispatcher.claimDueNotifications(10),
+      dispatcher.claimDueNotifications(10),
+    ]);
+
+    const ids1 = new Set(claim1.map((n) => n.id));
+    const overlap = claim2.filter((n) => ids1.has(n.id));
+    expect(overlap).toHaveLength(0);
+
+    const allClaimed = [...claim1, ...claim2].filter(
+      (n) => n.userId === userAId,
+    );
+    expect(allClaimed.length).toBeGreaterThanOrEqual(1);
+
+    for (const notif of allClaimed) {
+      await pushService.deliverNotification(notif);
+    }
+
+    const receiptRes = await pushService.processPendingReceipts(50);
+    expect(receiptRes.checked).toBeGreaterThanOrEqual(1);
+
+    const secondReceiptCheck = await pushService.processPendingReceipts(50);
+    expect(secondReceiptCheck.checked).toBe(0);
   });
 });
