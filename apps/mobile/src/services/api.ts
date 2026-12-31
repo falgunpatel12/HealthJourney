@@ -309,3 +309,20 @@ export function rescheduleCarePlanActivity(
   );
 }
 
+export function getCarePlanProgress(token: string, carePlanId: string) {
+  return request<import('../types/api').CarePlanProgressResponse>(
+    `/care-plans/${encodeURIComponent(carePlanId)}/progress`,
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function getCarePlanProgressSummary(token: string) {
+  return request<import('../types/api').CarePlanProgressSummaryResponse>(
+    '/care-plans/progress/summary',
+    { method: 'GET' },
+    token,
+  );
+}
+
+

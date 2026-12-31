@@ -232,5 +232,23 @@ describe('Phase 4 Care Plans, Recommendations & Scheduling (e2e)', () => {
     expect(
       (listRecRes.body as { recommendations: unknown[] }).recommendations.length,
     ).toBeGreaterThanOrEqual(3);
+
+    // 9. Care Plan progress & summary + cross-user isolation
+    const progressRes = await request(app.getHttpServer())
+      .get(`/care-plans/${planId}/progress`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((progressRes.body as { overall: { completed: number } }).overall.completed).toBe(1);
+
+    await request(app.getHttpServer())
+      .get(`/care-plans/${planId}/progress`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(404);
+
+    const summaryRes = await request(app.getHttpServer())
+      .get('/care-plans/progress/summary')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((summaryRes.body as { totalPlans: number }).totalPlans).toBeGreaterThanOrEqual(1);
   });
 });

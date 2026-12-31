@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CarePlanActivityStatus } from '@prisma/client';
 
 import { AiCarePlanGeneratorService } from './ai-care-plan-generator.service';
+import { CarePlanProgressService } from './care-plan-progress.service';
 import { CarePlanRecommendationsService } from './care-plan-recommendations.service';
 import { CarePlanScheduleService } from './care-plan-schedule.service';
 import { CarePlansService } from './care-plans.service';
@@ -40,6 +41,7 @@ export class CarePlansController {
     private readonly aiCarePlanGeneratorService: AiCarePlanGeneratorService,
     private readonly recommendationsService: CarePlanRecommendationsService,
     private readonly scheduleService: CarePlanScheduleService,
+    private readonly progressService: CarePlanProgressService,
   ) {}
 
   @Post()
@@ -87,6 +89,24 @@ export class CarePlansController {
     return this.recommendationsService.listRecommendations(req.user.userId);
   }
 
+  @Get('progress/summary')
+  @ApiOperation({
+    summary: 'Get overall care plan progress, streaks, and category breakdown for the signed-in user',
+  })
+  getUserProgressSummary(@Request() req: { user: { userId: string } }) {
+    return this.progressService.getUserProgressSummary(req.user.userId);
+  }
+
+  @Get('admin/analytics')
+  @ApiOperation({
+    summary: 'Get aggregate care plan and activity analytics (admin only)',
+  })
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  getAdminAnalytics() {
+    return this.progressService.getAdminCarePlanAnalytics();
+  }
+
   @Get()
   @ApiOperation({ summary: 'List care plans for the signed-in customer' })
   findAll(@Request() req: { user: { userId: string } }) {
@@ -100,6 +120,17 @@ export class CarePlansController {
     @Request() req: { user: { userId: string } },
   ) {
     return this.carePlansService.findOne(id, req.user.userId);
+  }
+
+  @Get(':id/progress')
+  @ApiOperation({
+    summary: 'Get daily, weekly, monthly progress, streaks, and category breakdown for an owned care plan',
+  })
+  getPlanProgress(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.progressService.getPlanProgress(id, req.user.userId);
   }
 
   @Post(':id/regenerate')

@@ -262,3 +262,49 @@ export interface RescheduleCarePlanActivityInput {
   feedback?: string;
 }
 
+export interface CarePlanProgressBucket {
+  total: number;
+  completed: number;
+  skipped: number;
+  pending: number;
+  completionRate: number;
+}
+
+export interface CarePlanCategoryProgressItem extends CarePlanProgressBucket {
+  category: CarePlanActivityCategory;
+}
+
+export interface CarePlanProgressResponse {
+  carePlanId: string;
+  title: string;
+  status: CarePlanStatus;
+  timezone: string;
+  asOfDate: string;
+  daily: CarePlanProgressBucket & { date: string };
+  weekly: CarePlanProgressBucket & { startDate: string; endDate: string };
+  monthly: CarePlanProgressBucket & { startDate: string; endDate: string };
+  overall: CarePlanProgressBucket;
+  streaks: {
+    currentStreak: number;
+    bestStreak: number;
+  };
+  byCategory: CarePlanCategoryProgressItem[];
+}
+
+export interface CarePlanProgressSummaryResponse {
+  timezone: string;
+  asOfDate: string;
+  totalPlans: number;
+  activePlans: number;
+  daily: CarePlanProgressBucket & { date: string };
+  weekly: CarePlanProgressBucket & { startDate: string; endDate: string };
+  monthly: CarePlanProgressBucket & { startDate: string; endDate: string };
+  overall: CarePlanProgressBucket;
+  streaks: {
+    currentStreak: number;
+    bestStreak: number;
+  };
+  byCategory: CarePlanCategoryProgressItem[];
+}
+
+

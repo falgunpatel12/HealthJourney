@@ -12,6 +12,7 @@ import {
 import {
   ApiError,
   completeCarePlanActivity,
+  getCarePlanProgress,
   getCarePlanSchedule,
   getTodayCarePlanActivities,
   listCarePlans,
@@ -21,6 +22,7 @@ import {
 import type {
   CarePlanActivityItem,
   CarePlanItem,
+  CarePlanProgressResponse,
   CarePlanScheduleResponse,
 } from '../types/api';
 
@@ -29,7 +31,7 @@ interface DailyCarePlanScreenProps {
   onLogout: () => void;
 }
 
-type ViewMode = 'today' | 'schedule';
+type ViewMode = 'today' | 'schedule' | 'progress';
 
 function formatCategoryLabel(category: string): string {
   return category
@@ -55,6 +57,9 @@ export function DailyCarePlanScreen({
     [],
   );
   const [schedule, setSchedule] = useState<CarePlanScheduleResponse | null>(
+    null,
+  );
+  const [progress, setProgress] = useState<CarePlanProgressResponse | null>(
     null,
   );
   const [viewMode, setViewMode] = useState<ViewMode>('today');
@@ -97,19 +102,22 @@ export function DailyCarePlanScreen({
           setSelectedPlanId(null);
           setTodayActivities([]);
           setSchedule(null);
+          setProgress(null);
           return;
         }
 
         setSelectedPlanId(activeOrFirst.id);
 
-        const [todayRes, scheduleRes] = await Promise.all([
+        const [todayRes, scheduleRes, progressRes] = await Promise.all([
           getTodayCarePlanActivities(token, activeOrFirst.id),
           getCarePlanSchedule(token, activeOrFirst.id),
+          getCarePlanProgress(token, activeOrFirst.id),
         ]);
 
         setTodayDate(todayRes.date);
         setTodayActivities(todayRes.activities);
         setSchedule(scheduleRes);
+        setProgress(progressRes);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           onLogout();
@@ -393,14 +401,82 @@ export function DailyCarePlanScreen({
               viewMode === 'schedule' && styles.toggleTextActive,
             ]}
           >
-            Full Schedule
+            Schedule
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[
+            styles.toggleButton,
+            viewMode === 'progress' && styles.toggleButtonActive,
+          ]}
+          onPress={() => setViewMode('progress')}
+        >
+          <Text
+            style={[
+              styles.toggleText,
+              viewMode === 'progress' && styles.toggleTextActive,
+            ]}
+          >
+            Progress
           </Text>
         </Pressable>
       </View>
 
       {actionError ? <Text style={styles.errorBanner}>{actionError}</Text> : null}
 
-      {viewMode === 'today' ? (
+      {viewMode === 'progress' ? (
+        progress ? (
+          <View style={styles.dayGroup}>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Adherence & Streaks</Text>
+              <View style={styles.metaRow}>
+                <Text style={styles.metaText}>
+                  Current Streak: {progress.streaks.currentStreak}d
+                </Text>
+                <Text style={styles.metaText}>
+                  Best Streak: {progress.streaks.bestStreak}d
+                </Text>
+              </View>
+              <View style={styles.metaRow}>
+                <Text style={styles.metaText}>
+                  Today: {progress.daily.completionRate}% ({progress.daily.completed}/
+                  {progress.daily.total})
+                </Text>
+                <Text style={styles.metaText}>
+                  7-Day: {progress.weekly.completionRate}% ({progress.weekly.completed}/
+                  {progress.weekly.total})
+                </Text>
+              </View>
+              <Text style={styles.metaText}>
+                30-Day: {progress.monthly.completionRate}% ({progress.monthly.completed}/
+                {progress.monthly.total})
+              </Text>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Category Breakdown</Text>
+              {progress.byCategory.length === 0 ? (
+                <Text style={styles.mutedText}>No category activity data yet.</Text>
+              ) : (
+                progress.byCategory.map((cat) => (
+                  <View key={cat.category} style={styles.metaRow}>
+                    <Text style={styles.metaText}>
+                      {formatCategoryLabel(cat.category)}
+                    </Text>
+                    <Text style={styles.metaText}>
+                      {cat.completed}/{cat.total} ({cat.completionRate}%)
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.emptyBox}>
+            <Text style={styles.mutedText}>Progress data unavailable.</Text>
+          </View>
+        )
+      ) : viewMode === 'today' ? (
         todayActivities.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>Nothing Scheduled Today</Text>
