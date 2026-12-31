@@ -33,11 +33,15 @@ import { LLM_PROVIDER } from './providers/assistant.tokens';
 import { LlmProviderException } from './providers/anthropic-llm.provider';
 import type {
   LlmChatMessage,
+  LlmGenerateInput,
   LlmProvider,
 } from './providers/llm-provider.interface';
+import { DeadlineExceededError } from './providers/retry.util';
 import { verifyAndSanitizeCitations } from './safety/citation-verifier';
 import { validateAssistantOutput } from './safety/output-validator';
 import { detectRedFlag } from './safety/red-flag.detector';
+
+export const CONVERSATION_LLM_DEADLINE_MS = 20_000;
 
 export interface KnowledgeCitation {
   documentId: string;
@@ -134,6 +138,9 @@ function classifySafeErrorCode(error: unknown): string {
   if (error instanceof LlmProviderException) {
     return error.errorCode;
   }
+  if (error instanceof DeadlineExceededError) {
+    return 'timeout';
+  }
   if (error instanceof Error) {
     if (error.message === 'empty_response') {
       return 'empty_response';
@@ -169,6 +176,28 @@ export class ConversationChatService {
     private readonly knowledgeRetrievalService: KnowledgeRetrievalService,
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
   ) {}
+
+  private async invokeLlmWithDeadline(input: LlmGenerateInput) {
+    const deadlineMs = input.deadlineMs ?? CONVERSATION_LLM_DEADLINE_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new DeadlineExceededError());
+        }, deadlineMs);
+        if (typeof timer === 'object' && typeof timer.unref === 'function') {
+          timer.unref();
+        }
+      });
+
+      return await Promise.race([this.llm.generateText(input), timeoutPromise]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
 
   async sendMessage(
     conversationId: string,
@@ -363,13 +392,15 @@ export class ConversationChatService {
       userMessage: content,
     });
 
-    // 6. Invoke configured LLM provider (Anthropic when ASSISTANT_ENABLED=true, Fake offline otherwise).
+    // 6. Invoke configured LLM provider (Anthropic when ASSISTANT_ENABLED=true, Fake offline otherwise)
+    //    within a bounded request-level wall-clock deadline.
     try {
-      const output = await this.llm.generateText({
+      const output = await this.invokeLlmWithDeadline({
         systemPrompt: prompt.systemPrompt,
         userPrompt: prompt.userPrompt,
         messages: prompt.messages,
         maxTokens: 450,
+        deadlineMs: CONVERSATION_LLM_DEADLINE_MS,
       });
 
       const trimmedAnswer = output.text?.trim() ?? '';

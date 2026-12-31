@@ -2,6 +2,7 @@ import { postEmbeddingRequest } from './embedding-http.util';
 import { FakeEmbeddingProvider } from './fake-embedding.provider';
 import { FakeLlmProvider } from './fake-llm.provider';
 import {
+  DeadlineExceededError,
   NonRetryableProviderError,
   RetryableProviderError,
   withTimeoutAndRetry,
@@ -190,12 +191,16 @@ describe('AnthropicLlmProvider reliability & error mapping', () => {
     LlmProviderException,
   } = require('./anthropic-llm.provider') as typeof import('./anthropic-llm.provider');
 
-  function createProviderWithMock(createMock: jest.Mock) {
+  function createProviderWithMock(
+    createMock: jest.Mock,
+    overrides?: { timeoutMs?: number; maxRetries?: number; totalDeadlineMs?: number },
+  ) {
     const provider = new AnthropicLlmProvider({
       apiKey: 'sk-ant-super-secret-test-key',
       model: 'test-model',
-      timeoutMs: 5000,
-      maxRetries: 99, // verifies clamping without infinite retries
+      timeoutMs: overrides?.timeoutMs ?? 200,
+      maxRetries: overrides?.maxRetries ?? 99, // verifies clamping without infinite retries
+      totalDeadlineMs: overrides?.totalDeadlineMs ?? 300,
     });
     (provider as unknown as { client: { messages: { create: jest.Mock } } }).client = {
       messages: { create: createMock },
@@ -232,6 +237,7 @@ describe('AnthropicLlmProvider reliability & error mapping', () => {
           { role: 'user', content: 'How is sleep related?' },
         ],
       }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(out).toEqual({
       text: 'Helpful wellness guidance.',
@@ -251,8 +257,9 @@ describe('AnthropicLlmProvider reliability & error mapping', () => {
       'empty_response',
       { content: [{ type: 'text', text: '   ' }] },
     ],
-  ])('throws LlmProviderException(%s) without leaking internals', async (expectedCode, payload) => {
-    const provider = createProviderWithMock(jest.fn().mockResolvedValue(payload));
+  ])('throws LlmProviderException(%s) without leaking internals and without retrying', async (expectedCode, payload) => {
+    const createMock = jest.fn().mockResolvedValue(payload);
+    const provider = createProviderWithMock(createMock);
 
     await expect(
       provider.generateText({ systemPrompt: 's', userPrompt: 'u' }),
@@ -260,6 +267,7 @@ describe('AnthropicLlmProvider reliability & error mapping', () => {
       errorCode: expectedCode,
       message: 'AI assistant is temporarily unavailable. Please try again later.',
     });
+    expect(createMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -282,7 +290,9 @@ describe('AnthropicLlmProvider reliability & error mapping', () => {
       Object.assign(new Error('server error'), { status: 500 }),
     ],
   ])('classifies %s as sanitized LlmProviderException without leaking secrets', async (expectedCode, error) => {
-    const provider = createProviderWithMock(jest.fn().mockRejectedValue(error));
+    const provider = createProviderWithMock(jest.fn().mockRejectedValue(error), {
+      maxRetries: 0,
+    });
 
     try {
       await provider.generateText({ systemPrompt: 's', userPrompt: 'u' });
@@ -292,5 +302,98 @@ describe('AnthropicLlmProvider reliability & error mapping', () => {
       expect((err as InstanceType<typeof LlmProviderException>).errorCode).toBe(expectedCode);
       expect((err as Error).message).not.toContain('sk-ant-super-secret-test-key');
     }
+  });
+
+  it('retries transient 429/503 errors within deadline and succeeds without retrying 401', async () => {
+    const transientMock = jest
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('rate limit'), { status: 429 }))
+      .mockResolvedValueOnce({
+        model: 'test-model',
+        content: [{ type: 'text', text: 'Recovered answer.' }],
+      });
+
+    const provider = createProviderWithMock(transientMock, {
+      timeoutMs: 500,
+      maxRetries: 2,
+      totalDeadlineMs: 2_000,
+    });
+
+    const res = await provider.generateText({ systemPrompt: 's', userPrompt: 'u' });
+    expect(res.text).toBe('Recovered answer.');
+    expect(transientMock).toHaveBeenCalledTimes(2);
+
+    const authMock = jest
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('unauthorized'), { status: 401 }));
+    const authProvider = createProviderWithMock(authMock, {
+      timeoutMs: 500,
+      maxRetries: 3,
+      totalDeadlineMs: 2_000,
+    });
+    await expect(
+      authProvider.generateText({ systemPrompt: 's', userPrompt: 'u' }),
+    ).rejects.toMatchObject({ errorCode: 'auth_error' });
+    expect(authMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops retrying when overall wall-clock deadline is exhausted', async () => {
+    const slowMock = jest.fn(
+      (_params: unknown, opts?: { signal?: AbortSignal }) =>
+        new Promise((_, reject) => {
+          opts?.signal?.addEventListener('abort', () =>
+            reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })),
+          );
+        }),
+    );
+
+    const provider = createProviderWithMock(slowMock, {
+      timeoutMs: 80,
+      maxRetries: 5,
+      totalDeadlineMs: 60,
+    });
+
+    await expect(
+      provider.generateText({ systemPrompt: 's', userPrompt: 'u', deadlineMs: 60 }),
+    ).rejects.toMatchObject({ errorCode: 'timeout' });
+    expect(slowMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('withTimeoutAndRetry stops before retry when remaining budget is insufficient', async () => {
+    let attempts = 0;
+
+    await expect(
+      withTimeoutAndRetry(
+        async () => {
+          attempts += 1;
+          throw new RetryableProviderError('Rate limited', 429);
+        },
+        {
+          timeoutMs: 200,
+          maxRetries: 4,
+          baseDelayMs: 120,
+          totalDeadlineMs: 50,
+        },
+      ),
+    ).rejects.toThrow(RetryableProviderError);
+
+    expect(attempts).toBe(1);
+  });
+
+  it('withTimeoutAndRetry throws DeadlineExceededError when attempt exhausts overall deadline', async () => {
+    await expect(
+      withTimeoutAndRetry(
+        (signal) =>
+          new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('Aborted')));
+          }),
+        {
+          timeoutMs: 500,
+          maxRetries: 2,
+          baseDelayMs: 10,
+          totalDeadlineMs: 30,
+        },
+      ),
+    ).rejects.toThrow(DeadlineExceededError);
   });
 });

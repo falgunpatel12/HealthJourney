@@ -15,6 +15,10 @@ export interface LlmGenerateInput {
   messages?: LlmChatMessage[];
   maxTokens?: number;
   temperature?: number;
+  /**
+   * Optional overall wall-clock budget (ms) for the entire generation call including retries.
+   */
+  deadlineMs?: number;
 }
 
 export interface LlmGenerateOutput {

@@ -16,11 +16,15 @@ import {
 import type { PrismaService } from '../prisma/prisma.service';
 import type { AssistantService } from './assistant.service';
 import type { CareContext, CareContextBuilder } from './context/care-context.builder';
-import { ConversationChatService } from './conversation-chat.service';
+import {
+  CONVERSATION_LLM_DEADLINE_MS,
+  ConversationChatService,
+} from './conversation-chat.service';
 import type { KnowledgeRetrievalService } from './knowledge/knowledge-retrieval.service';
 import { LlmProviderException } from './providers/anthropic-llm.provider';
 import { FakeLlmProvider } from './providers/fake-llm.provider';
 import type { LlmProvider } from './providers/llm-provider.interface';
+import { DeadlineExceededError } from './providers/retry.util';
 import { SAFE_OUTPUT_FALLBACK_MESSAGE } from './safety/output-validator';
 
 const SAMPLE_CONTEXT: CareContext = {
@@ -807,5 +811,46 @@ describe('ConversationChatService', () => {
     expect(
       (res.assistantMessage.sources as { source: string }[])[0].source,
     ).toBe('sleep-and-recovery.md');
+  });
+
+  it('forwards CONVERSATION_LLM_DEADLINE_MS and persists timeout failure on DeadlineExceededError', async () => {
+    const generateSpy = jest
+      .fn()
+      .mockRejectedValueOnce(new DeadlineExceededError());
+    const service = createService({
+      name: 'deadline-spy',
+      generateText: generateSpy,
+    });
+
+    await expect(
+      service.sendMessage('conv-1', 'user-a', {
+        content: 'How is my sleep routine going?',
+        clientMessageId: 'deadline-msg-1',
+      }),
+    ).rejects.toThrow(ServiceUnavailableException);
+
+    expect(generateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deadlineMs: CONVERSATION_LLM_DEADLINE_MS,
+      }),
+    );
+    expect(prismaMock.message.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: MessageStatus.FAILED,
+          errorCode: 'timeout',
+        }),
+      }),
+    );
+    expect(prismaMock.message.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: MessageStatus.FAILED,
+          outcome: AssistantOutcome.PROVIDER_FALLBACK,
+          errorCode: 'timeout',
+          sources: [],
+        }),
+      }),
+    );
   });
 });
