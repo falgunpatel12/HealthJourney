@@ -10,19 +10,30 @@ import {
   View,
 } from 'react-native';
 import {
+  acceptCarePlanAdjustment,
+  analyzeCarePlanAdjustments,
   ApiError,
   completeCarePlanActivity,
+  generateCarePlan,
+  generateCarePlanRecommendations,
   getCarePlanProgress,
   getCarePlanSchedule,
   getTodayCarePlanActivities,
+  listCarePlanAdjustments,
+  listCarePlanRecommendations,
   listCarePlans,
+  rejectCarePlanAdjustment,
   rescheduleCarePlanActivity,
   skipCarePlanActivity,
+  submitCarePlanActivityFeedback,
 } from '../services/api';
 import type {
   CarePlanActivityItem,
+  CarePlanAdjustmentItem,
+  CarePlanFeedbackType,
   CarePlanItem,
   CarePlanProgressResponse,
+  CarePlanRecommendationItem,
   CarePlanScheduleResponse,
 } from '../types/api';
 
@@ -31,7 +42,14 @@ interface DailyCarePlanScreenProps {
   onLogout: () => void;
 }
 
-type ViewMode = 'today' | 'schedule' | 'progress';
+type ViewMode = 'today' | 'schedule' | 'progress' | 'adapt' | 'recs';
+
+const FEEDBACK_OPTIONS: Array<{ type: CarePlanFeedbackType; label: string }> = [
+  { type: 'HELPFUL', label: 'Helpful' },
+  { type: 'TOO_EASY', label: 'Too Easy' },
+  { type: 'TOO_DIFFICULT', label: 'Too Difficult' },
+  { type: 'NOT_RELEVANT', label: 'Not Relevant' },
+];
 
 function formatCategoryLabel(category: string): string {
   return category
@@ -62,12 +80,18 @@ export function DailyCarePlanScreen({
   const [progress, setProgress] = useState<CarePlanProgressResponse | null>(
     null,
   );
+  const [adjustments, setAdjustments] = useState<CarePlanAdjustmentItem[]>([]);
+  const [recommendations, setRecommendations] = useState<
+    CarePlanRecommendationItem[]
+  >([]);
   const [viewMode, setViewMode] = useState<ViewMode>('today');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
+  const [safetyAlertMsg, setSafetyAlertMsg] = useState('');
   const [busyActivityId, setBusyActivityId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
   const [noteByActivity, setNoteByActivity] = useState<Record<string, string>>(
     {},
   );
@@ -89,8 +113,14 @@ export function DailyCarePlanScreen({
       setActionError('');
 
       try {
-        const fetchedPlans = await listCarePlans(token);
+        const [fetchedPlans, recsRes] = await Promise.all([
+          listCarePlans(token),
+          listCarePlanRecommendations(token).catch(() => ({
+            recommendations: [] as CarePlanRecommendationItem[],
+          })),
+        ]);
         setPlans(fetchedPlans);
+        setRecommendations(recsRes.recommendations ?? []);
 
         const activeOrFirst =
           fetchedPlans.find((plan) => plan.id === selectedPlanId) ??
@@ -103,21 +133,25 @@ export function DailyCarePlanScreen({
           setTodayActivities([]);
           setSchedule(null);
           setProgress(null);
+          setAdjustments([]);
           return;
         }
 
         setSelectedPlanId(activeOrFirst.id);
 
-        const [todayRes, scheduleRes, progressRes] = await Promise.all([
-          getTodayCarePlanActivities(token, activeOrFirst.id),
-          getCarePlanSchedule(token, activeOrFirst.id),
-          getCarePlanProgress(token, activeOrFirst.id),
-        ]);
+        const [todayRes, scheduleRes, progressRes, adjustmentsRes] =
+          await Promise.all([
+            getTodayCarePlanActivities(token, activeOrFirst.id),
+            getCarePlanSchedule(token, activeOrFirst.id),
+            getCarePlanProgress(token, activeOrFirst.id),
+            listCarePlanAdjustments(token, activeOrFirst.id),
+          ]);
 
         setTodayDate(todayRes.date);
         setTodayActivities(todayRes.activities);
         setSchedule(scheduleRes);
         setProgress(progressRes);
+        setAdjustments(adjustmentsRes);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           onLogout();
@@ -139,6 +173,29 @@ export function DailyCarePlanScreen({
   useEffect(() => {
     void loadData(false);
   }, [loadData]);
+
+  const handleGeneratePlan = useCallback(async () => {
+    if (busyAction) return;
+    setBusyAction(true);
+    setActionError('');
+    try {
+      await generateCarePlan(token, {
+        goal: 'Build consistent daily sleep, stress, and wellness habits',
+        durationDays: 14,
+      });
+      await loadData(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onLogout();
+        return;
+      }
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to generate care plan.',
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  }, [busyAction, token, loadData, onLogout]);
 
   const handleComplete = useCallback(
     async (activity: CarePlanActivityItem) => {
@@ -199,7 +256,8 @@ export function DailyCarePlanScreen({
         await rescheduleCarePlanActivity(token, activity.id, {
           scheduledDate: addOneDayIso(baseKey),
           scheduledTime: activity.scheduledTime ?? undefined,
-          feedback: noteByActivity[activity.id]?.trim() || 'Rescheduled +1 day',
+          feedback:
+            noteByActivity[activity.id]?.trim() || 'Rescheduled +1 day',
         });
         await loadData(true);
       } catch (err) {
@@ -208,7 +266,9 @@ export function DailyCarePlanScreen({
           return;
         }
         setActionError(
-          err instanceof Error ? err.message : 'Could not reschedule activity.',
+          err instanceof Error
+            ? err.message
+            : 'Could not reschedule activity.',
         );
       } finally {
         setBusyActivityId(null);
@@ -216,6 +276,120 @@ export function DailyCarePlanScreen({
     },
     [busyActivityId, noteByActivity, token, loadData, onLogout],
   );
+
+  const handleFeedback = useCallback(
+    async (
+      activity: CarePlanActivityItem,
+      feedbackType: CarePlanFeedbackType,
+    ) => {
+      if (busyActivityId) return;
+      setBusyActivityId(activity.id);
+      setActionError('');
+      setSafetyAlertMsg('');
+      try {
+        const res = await submitCarePlanActivityFeedback(
+          token,
+          activity.id,
+          feedbackType,
+          noteByActivity[activity.id],
+        );
+        if (res.safetyAlert?.triggered && res.safetyAlert.message) {
+          setSafetyAlertMsg(res.safetyAlert.message);
+        }
+        await loadData(true);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          onLogout();
+          return;
+        }
+        setActionError(
+          err instanceof Error ? err.message : 'Could not save feedback.',
+        );
+      } finally {
+        setBusyActivityId(null);
+      }
+    },
+    [busyActivityId, noteByActivity, token, loadData, onLogout],
+  );
+
+  const handleAnalyzeAdjustments = useCallback(async () => {
+    if (!selectedPlan || busyAction) return;
+    setBusyAction(true);
+    setActionError('');
+    setSafetyAlertMsg('');
+    try {
+      const res = await analyzeCarePlanAdjustments(token, selectedPlan.id);
+      if (res.safetyAlert?.triggered && res.safetyAlert.message) {
+        setSafetyAlertMsg(res.safetyAlert.message);
+      }
+      await loadData(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onLogout();
+        return;
+      }
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Could not analyze care plan adjustments.',
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  }, [selectedPlan, busyAction, token, loadData, onLogout]);
+
+  const handleDecision = useCallback(
+    async (adjustmentId: string, accept: boolean) => {
+      if (busyAction) return;
+      setBusyAction(true);
+      setActionError('');
+      try {
+        if (accept) {
+          await acceptCarePlanAdjustment(token, adjustmentId);
+        } else {
+          await rejectCarePlanAdjustment(token, adjustmentId);
+        }
+        await loadData(true);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          onLogout();
+          return;
+        }
+        setActionError(
+          err instanceof Error
+            ? err.message
+            : 'Could not record adjustment decision.',
+        );
+      } finally {
+        setBusyAction(false);
+      }
+    },
+    [busyAction, token, loadData, onLogout],
+  );
+
+  const handleRefreshRecommendations = useCallback(async () => {
+    if (busyAction) return;
+    setBusyAction(true);
+    setActionError('');
+    try {
+      await generateCarePlanRecommendations(token, {
+        goals: [selectedPlan?.goal || 'Improve sleep, stress, and consistency'],
+      });
+      await loadData(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onLogout();
+        return;
+      }
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Could not refresh recommendations.',
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  }, [busyAction, token, selectedPlan, loadData, onLogout]);
 
   if (loading) {
     return (
@@ -247,9 +421,21 @@ export function DailyCarePlanScreen({
       <View style={styles.centered}>
         <Text style={styles.emptyTitle}>No Care Plan Yet</Text>
         <Text style={styles.mutedText}>
-          Generate or activate a personalized care plan to view your daily
-          schedule.
+          Generate a personalized AI wellness care plan based on your
+          assessment and goals.
         </Text>
+        {actionError ? <Text style={styles.errorText}>{actionError}</Text> : null}
+        <Pressable
+          style={[styles.retryButton, busyAction && styles.btnDisabled]}
+          onPress={() => void handleGeneratePlan()}
+          disabled={busyAction}
+          accessibilityRole="button"
+          accessibilityLabel="Generate personalized AI care plan"
+        >
+          <Text style={styles.retryButtonText}>
+            {busyAction ? 'Generating...' : 'Generate AI Care Plan'}
+          </Text>
+        </Pressable>
       </View>
     );
   }
@@ -295,53 +481,68 @@ export function DailyCarePlanScreen({
           <Text style={styles.feedbackPreview}>Note: {activity.feedback}</Text>
         ) : null}
 
+        <TextInput
+          style={styles.noteInput}
+          placeholder="Optional note or feedback..."
+          placeholderTextColor="#7a8c88"
+          value={noteByActivity[activity.id] ?? ''}
+          onChangeText={(text) =>
+            setNoteByActivity((prev) => ({
+              ...prev,
+              [activity.id]: text,
+            }))
+          }
+          maxLength={300}
+          editable={!isBusy}
+          accessibilityLabel={`Note for ${activity.title}`}
+        />
+
         {isPending ? (
-          <View style={styles.actionsContainer}>
-            <TextInput
-              style={styles.noteInput}
-              placeholder="Optional note or reason..."
-              placeholderTextColor="#7a8c88"
-              value={noteByActivity[activity.id] ?? ''}
-              onChangeText={(text) =>
-                setNoteByActivity((prev) => ({
-                  ...prev,
-                  [activity.id]: text,
-                }))
-              }
-              maxLength={300}
-              editable={!isBusy}
-            />
-            <View style={styles.actionRow}>
-              <Pressable
-                style={[styles.btnComplete, isBusy && styles.btnDisabled]}
-                onPress={() => void handleComplete(activity)}
-                disabled={isBusy}
-                accessibilityRole="button"
-                accessibilityLabel={`Complete ${activity.title}`}
-              >
-                <Text style={styles.btnCompleteText}>Complete</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.btnSkip, isBusy && styles.btnDisabled]}
-                onPress={() => void handleSkip(activity)}
-                disabled={isBusy}
-                accessibilityRole="button"
-                accessibilityLabel={`Skip ${activity.title}`}
-              >
-                <Text style={styles.btnSkipText}>Skip</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.btnReschedule, isBusy && styles.btnDisabled]}
-                onPress={() => void handleRescheduleNextDay(activity)}
-                disabled={isBusy}
-                accessibilityRole="button"
-                accessibilityLabel={`Move ${activity.title} to tomorrow`}
-              >
-                <Text style={styles.btnRescheduleText}>+1 Day</Text>
-              </Pressable>
-            </View>
+          <View style={styles.actionRow}>
+            <Pressable
+              style={[styles.btnComplete, isBusy && styles.btnDisabled]}
+              onPress={() => void handleComplete(activity)}
+              disabled={isBusy}
+              accessibilityRole="button"
+              accessibilityLabel={`Complete ${activity.title}`}
+            >
+              <Text style={styles.btnCompleteText}>Complete</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.btnSkip, isBusy && styles.btnDisabled]}
+              onPress={() => void handleSkip(activity)}
+              disabled={isBusy}
+              accessibilityRole="button"
+              accessibilityLabel={`Skip ${activity.title}`}
+            >
+              <Text style={styles.btnSkipText}>Skip</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.btnReschedule, isBusy && styles.btnDisabled]}
+              onPress={() => void handleRescheduleNextDay(activity)}
+              disabled={isBusy}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${activity.title} to tomorrow`}
+            >
+              <Text style={styles.btnRescheduleText}>+1 Day</Text>
+            </Pressable>
           </View>
         ) : null}
+
+        <View style={styles.feedbackRow}>
+          {FEEDBACK_OPTIONS.map((opt) => (
+            <Pressable
+              key={opt.type}
+              style={[styles.feedbackChip, isBusy && styles.btnDisabled]}
+              onPress={() => void handleFeedback(activity, opt.type)}
+              disabled={isBusy}
+              accessibilityRole="button"
+              accessibilityLabel={`Mark ${activity.title} as ${opt.label}`}
+            >
+              <Text style={styles.feedbackChipText}>{opt.label}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
     );
   };
@@ -372,55 +573,43 @@ export function DailyCarePlanScreen({
       </View>
 
       <View style={styles.toggleRow}>
-        <Pressable
-          style={[
-            styles.toggleButton,
-            viewMode === 'today' && styles.toggleButtonActive,
-          ]}
-          onPress={() => setViewMode('today')}
-        >
-          <Text
+        {(
+          [
+            { id: 'today', label: 'Today' },
+            { id: 'schedule', label: 'Schedule' },
+            { id: 'progress', label: 'Progress' },
+            { id: 'adapt', label: 'Adapt' },
+            { id: 'recs', label: 'Recs' },
+          ] as const
+        ).map((item) => (
+          <Pressable
+            key={item.id}
             style={[
-              styles.toggleText,
-              viewMode === 'today' && styles.toggleTextActive,
+              styles.toggleButton,
+              viewMode === item.id && styles.toggleButtonActive,
             ]}
+            onPress={() => setViewMode(item.id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: viewMode === item.id }}
           >
-            Today ({todayDate || 'IST'})
-          </Text>
-        </Pressable>
-        <Pressable
-          style={[
-            styles.toggleButton,
-            viewMode === 'schedule' && styles.toggleButtonActive,
-          ]}
-          onPress={() => setViewMode('schedule')}
-        >
-          <Text
-            style={[
-              styles.toggleText,
-              viewMode === 'schedule' && styles.toggleTextActive,
-            ]}
-          >
-            Schedule
-          </Text>
-        </Pressable>
-        <Pressable
-          style={[
-            styles.toggleButton,
-            viewMode === 'progress' && styles.toggleButtonActive,
-          ]}
-          onPress={() => setViewMode('progress')}
-        >
-          <Text
-            style={[
-              styles.toggleText,
-              viewMode === 'progress' && styles.toggleTextActive,
-            ]}
-          >
-            Progress
-          </Text>
-        </Pressable>
+            <Text
+              style={[
+                styles.toggleText,
+                viewMode === item.id && styles.toggleTextActive,
+              ]}
+            >
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
       </View>
+
+      {safetyAlertMsg ? (
+        <View style={styles.safetyBanner} accessibilityRole="alert">
+          <Text style={styles.safetyBannerTitle}>Important Safety Guidance</Text>
+          <Text style={styles.safetyBannerText}>{safetyAlertMsg}</Text>
+        </View>
+      ) : null}
 
       {actionError ? <Text style={styles.errorBanner}>{actionError}</Text> : null}
 
@@ -439,24 +628,26 @@ export function DailyCarePlanScreen({
               </View>
               <View style={styles.metaRow}>
                 <Text style={styles.metaText}>
-                  Today: {progress.daily.completionRate}% ({progress.daily.completed}/
-                  {progress.daily.total})
+                  Today: {progress.daily.completionRate}% (
+                  {progress.daily.completed}/{progress.daily.total})
                 </Text>
                 <Text style={styles.metaText}>
-                  7-Day: {progress.weekly.completionRate}% ({progress.weekly.completed}/
-                  {progress.weekly.total})
+                  7-Day: {progress.weekly.completionRate}% (
+                  {progress.weekly.completed}/{progress.weekly.total})
                 </Text>
               </View>
               <Text style={styles.metaText}>
-                30-Day: {progress.monthly.completionRate}% ({progress.monthly.completed}/
-                {progress.monthly.total})
+                30-Day: {progress.monthly.completionRate}% (
+                {progress.monthly.completed}/{progress.monthly.total})
               </Text>
             </View>
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Category Breakdown</Text>
               {progress.byCategory.length === 0 ? (
-                <Text style={styles.mutedText}>No category activity data yet.</Text>
+                <Text style={styles.mutedText}>
+                  No category activity data yet.
+                </Text>
               ) : (
                 progress.byCategory.map((cat) => (
                   <View key={cat.category} style={styles.metaRow}>
@@ -476,12 +667,128 @@ export function DailyCarePlanScreen({
             <Text style={styles.mutedText}>Progress data unavailable.</Text>
           </View>
         )
+      ) : viewMode === 'adapt' ? (
+        <View style={styles.dayGroup}>
+          <Pressable
+            style={[styles.btnComplete, busyAction && styles.btnDisabled]}
+            onPress={() => void handleAnalyzeAdjustments()}
+            disabled={busyAction}
+            accessibilityRole="button"
+            accessibilityLabel="Analyze feedback and suggest plan adjustments"
+          >
+            <Text style={styles.btnCompleteText}>
+              {busyAction
+                ? 'Analyzing...'
+                : 'Analyze Feedback & Suggest Adjustments'}
+            </Text>
+          </Pressable>
+
+          {adjustments.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTitle}>No Adjustments Suggested</Text>
+              <Text style={styles.mutedText}>
+                Mark activities with feedback (Too Easy, Too Difficult, Not
+                Relevant) and tap Analyze to get tailored pacing suggestions.
+              </Text>
+            </View>
+          ) : (
+            adjustments.map((adj) => (
+              <View key={adj.id} style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <Text style={styles.categoryBadge}>{adj.triggerPattern}</Text>
+                  <Text
+                    style={[
+                      styles.statusBadge,
+                      adj.status === 'ACCEPTED'
+                        ? styles.badgeCompleted
+                        : adj.status === 'REJECTED'
+                          ? styles.badgeSkipped
+                          : styles.badgePending,
+                    ]}
+                  >
+                    {adj.status}
+                  </Text>
+                </View>
+                <Text style={styles.cardTitle}>{adj.title}</Text>
+                <Text style={styles.cardDesc}>{adj.rationale}</Text>
+                {adj.status === 'PENDING' ? (
+                  <View style={styles.actionRow}>
+                    <Pressable
+                      style={[
+                        styles.btnComplete,
+                        busyAction && styles.btnDisabled,
+                      ]}
+                      onPress={() => void handleDecision(adj.id, true)}
+                      disabled={busyAction}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Accept adjustment ${adj.title}`}
+                    >
+                      <Text style={styles.btnCompleteText}>Accept</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.btnSkip, busyAction && styles.btnDisabled]}
+                      onPress={() => void handleDecision(adj.id, false)}
+                      disabled={busyAction}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Reject adjustment ${adj.title}`}
+                    >
+                      <Text style={styles.btnSkipText}>Reject</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ))
+          )}
+        </View>
+      ) : viewMode === 'recs' ? (
+        <View style={styles.dayGroup}>
+          <Pressable
+            style={[styles.btnComplete, busyAction && styles.btnDisabled]}
+            onPress={() => void handleRefreshRecommendations()}
+            disabled={busyAction}
+            accessibilityRole="button"
+            accessibilityLabel="Refresh personalized wellness recommendations"
+          >
+            <Text style={styles.btnCompleteText}>
+              {busyAction
+                ? 'Updating...'
+                : 'Generate Personalized Recommendations'}
+            </Text>
+          </Pressable>
+
+          {recommendations.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTitle}>No Recommendations Yet</Text>
+              <Text style={styles.mutedText}>
+                Tap Generate above to view assessment-informed wellness guidance.
+              </Text>
+            </View>
+          ) : (
+            recommendations.map((rec) => (
+              <View key={rec.id} style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <Text style={styles.categoryBadge}>
+                    {formatCategoryLabel(rec.category)}
+                  </Text>
+                  {rec.suggestedDuration ? (
+                    <Text style={styles.metaText}>{rec.suggestedDuration}</Text>
+                  ) : null}
+                </View>
+                <Text style={styles.cardTitle}>{rec.title}</Text>
+                <Text style={styles.cardDesc}>{rec.description}</Text>
+                <Text style={styles.feedbackPreview}>Why: {rec.reason}</Text>
+              </View>
+            ))
+          )}
+        </View>
       ) : viewMode === 'today' ? (
         todayActivities.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>Nothing Scheduled Today</Text>
+            <Text style={styles.emptyTitle}>
+              Nothing Scheduled Today ({todayDate || 'IST'})
+            </Text>
             <Text style={styles.mutedText}>
-              Check the Full Schedule tab to view upcoming activities.
+              Check the Schedule tab to view upcoming activities.
             </Text>
           </View>
         ) : (
@@ -525,17 +832,22 @@ const styles = StyleSheet.create({
   },
   planTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
   planGoal: { fontSize: 13, color: '#d1fae5' },
-  planSummary: { fontSize: 12, color: '#ecfdf5', marginTop: 4, fontWeight: '600' },
-  toggleRow: { flexDirection: 'row', gap: 8 },
+  planSummary: {
+    fontSize: 12,
+    color: '#ecfdf5',
+    marginTop: 4,
+    fontWeight: '600',
+  },
+  toggleRow: { flexDirection: 'row', gap: 6 },
   toggleButton: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 10,
     backgroundColor: '#e2e8e5',
     alignItems: 'center',
   },
   toggleButtonActive: { backgroundColor: '#102a27' },
-  toggleText: { fontSize: 13, fontWeight: '700', color: '#334e49' },
+  toggleText: { fontSize: 12, fontWeight: '700', color: '#334e49' },
   toggleTextActive: { color: '#ffffff' },
   dayGroup: { gap: 8 },
   dayHeader: {
@@ -585,7 +897,6 @@ const styles = StyleSheet.create({
     color: '#334155',
     fontStyle: 'italic',
   },
-  actionsContainer: { gap: 8, marginTop: 4 },
   noteInput: {
     borderWidth: 1,
     borderColor: '#cbd5e1',
@@ -597,10 +908,21 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
   },
   actionRow: { flexDirection: 'row', gap: 8 },
+  feedbackRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  feedbackChip: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  feedbackChipText: { fontSize: 11, fontWeight: '600', color: '#334155' },
   btnComplete: {
     flex: 1,
     backgroundColor: '#0f766e',
     paddingVertical: 9,
+    paddingHorizontal: 12,
     borderRadius: 8,
     alignItems: 'center',
   },
@@ -626,6 +948,16 @@ const styles = StyleSheet.create({
   },
   btnRescheduleText: { color: '#0f766e', fontWeight: '700', fontSize: 13 },
   btnDisabled: { opacity: 0.5 },
+  safetyBanner: {
+    backgroundColor: '#fef2f2',
+    borderColor: '#ef4444',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    gap: 4,
+  },
+  safetyBannerTitle: { fontSize: 13, fontWeight: '800', color: '#991b1b' },
+  safetyBannerText: { fontSize: 12, color: '#7f1d1d', lineHeight: 17 },
   emptyBox: {
     backgroundColor: '#ffffff',
     borderRadius: 12,

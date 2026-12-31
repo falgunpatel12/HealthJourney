@@ -394,5 +394,57 @@ export function rejectCarePlanAdjustment(
   );
 }
 
+export function generateCarePlan(
+  token: string,
+  input: { goal?: string; durationDays?: number; clientRequestId?: string },
+) {
+  return request<import('../types/api').GenerateCarePlanResponse>(
+    '/care-plans/generate',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
+export function regenerateCarePlan(
+  token: string,
+  carePlanId: string,
+  input: { confirmReplace: boolean; goal?: string; durationDays?: number },
+) {
+  return request<import('../types/api').GenerateCarePlanResponse>(
+    `/care-plans/${encodeURIComponent(carePlanId)}/regenerate`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
+export function generateCarePlanRecommendations(
+  token: string,
+  input: { goals?: string[]; preferredCategories?: import('../types/api').CarePlanActivityCategory[] },
+) {
+  return request<import('../types/api').RecommendationsResponse>(
+    '/care-plans/recommendations',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
+export function listCarePlanRecommendations(token: string) {
+  return request<import('../types/api').RecommendationsResponse>(
+    '/care-plans/recommendations',
+    { method: 'GET' },
+    token,
+  );
+}
+
+
 
 

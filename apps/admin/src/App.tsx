@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Login from './components/Login';
 import Customers from './components/Customers';
 import Brands from './components/Brands';
+import CarePlansOverview from './components/CarePlansOverview';
 import KnowledgeManagement from './components/KnowledgeManagement';
 import {
   ActivityIcon,
@@ -29,7 +30,7 @@ interface DashboardStats {
   period: string;
 }
 
-type Page = 'dashboard' | 'customers' | 'brands' | 'knowledge';
+type Page = 'dashboard' | 'customers' | 'careplans' | 'brands' | 'knowledge';
 type ConnectionStatus = 'checking' | 'connected' | 'error';
 
 function App() {
@@ -158,6 +159,14 @@ function App() {
           </button>
 
           <button
+            className={`sidebar-link ${activePage === 'careplans' ? 'active' : ''}`}
+            onClick={() => setActivePage('careplans')}
+          >
+            <HeartPlanIcon />
+            Care Plans
+          </button>
+
+          <button
             className={`sidebar-link ${activePage === 'brands' ? 'active' : ''}`}
             onClick={() => setActivePage('brands')}
           >
@@ -199,9 +208,11 @@ function App() {
                 ? 'Dashboard Overview'
                 : activePage === 'customers'
                   ? 'Customer Management'
-                  : activePage === 'brands'
-                    ? 'Brand Management'
-                    : 'Knowledge Base Management'}
+                  : activePage === 'careplans'
+                    ? 'Intelligent Care Plans'
+                    : activePage === 'brands'
+                      ? 'Brand Management'
+                      : 'Knowledge Base Management'}
             </h1>
           </div>
 
@@ -370,6 +381,12 @@ function App() {
         {activePage === 'customers' && (
           <div className="page-content">
             <Customers />
+          </div>
+        )}
+
+        {activePage === 'careplans' && (
+          <div className="page-content">
+            <CarePlansOverview />
           </div>
         )}
 

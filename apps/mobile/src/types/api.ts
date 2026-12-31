@@ -353,5 +353,33 @@ export interface AnalyzeAdjustmentsResponse {
   };
 }
 
+export interface CarePlanRecommendationItem {
+  id: string;
+  userId: string;
+  title: string;
+  category: CarePlanActivityCategory;
+  description: string;
+  reason: string;
+  suggestedDuration?: string | null;
+  citations?: Array<{
+    title: string;
+    source: string;
+    topic: string;
+  }> | null;
+  createdAt: string;
+}
+
+export interface RecommendationsResponse {
+  recommendations: CarePlanRecommendationItem[];
+  disclaimer?: string;
+}
+
+export interface GenerateCarePlanResponse {
+  carePlan: CarePlanItem;
+  replayed: boolean;
+  disclaimer?: string;
+}
+
+
 
 
