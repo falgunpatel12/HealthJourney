@@ -37,6 +37,9 @@ enum CarePlanActivityCategory {
   SLEEP
   STRESS
   CONSISTENCY
+  HYDRATION
+  MINDFULNESS
+  GENERAL_WELLNESS
 }
 
 enum CarePlanActivityStatus {
@@ -169,6 +172,7 @@ model CarePlanActivity {
   description       String?
   category          CarePlanActivityCategory @default(HABITS)
   scheduledDate     DateTime
+  scheduledTime     String?
   estimatedDuration Int                      @default(15)
   status            CarePlanActivityStatus   @default(PENDING)
   completedAt       DateTime?

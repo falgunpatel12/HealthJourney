@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CarePlanActivityStatus, CarePlanStatus } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { CarePlanScheduleService } from './care-plan-schedule.service';
@@ -11,6 +15,8 @@ describe('CarePlanScheduleService', () => {
     },
     carePlanActivity: {
       findMany: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
     },
   };
 
@@ -42,13 +48,25 @@ describe('CarePlanScheduleService', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('returns today activities using Asia/Kolkata date boundary', async () => {
+  it('returns today activities using Asia/Kolkata date boundary and sorts by scheduledTime', async () => {
+    const baseCreatedAt = new Date('2026-12-30T00:00:00.000Z');
     prismaMock.carePlanActivity.findMany.mockResolvedValueOnce([
       {
-        id: 'act-1',
+        id: 'act-evening',
+        carePlanId: 'plan-1',
+        title: 'Evening Wind Down',
+        scheduledDate: new Date('2026-12-30T19:00:00.000Z'), // 2026-12-31 00:30 IST
+        scheduledTime: '20:00',
+        createdAt: baseCreatedAt,
+        status: CarePlanActivityStatus.PENDING,
+      },
+      {
+        id: 'act-morning',
         carePlanId: 'plan-1',
         title: 'Morning Walk',
         scheduledDate: new Date('2026-12-30T19:00:00.000Z'), // 2026-12-31 00:30 IST
+        scheduledTime: '07:30',
+        createdAt: baseCreatedAt,
         status: CarePlanActivityStatus.PENDING,
       },
       {
@@ -56,6 +74,8 @@ describe('CarePlanScheduleService', () => {
         carePlanId: 'plan-1',
         title: 'Next Day Habit',
         scheduledDate: new Date('2027-01-01T00:00:00.000Z'), // 2027-01-01 05:30 IST
+        scheduledTime: '08:00',
+        createdAt: baseCreatedAt,
         status: CarePlanActivityStatus.PENDING,
       },
     ]);
@@ -68,25 +88,32 @@ describe('CarePlanScheduleService', () => {
 
     expect(res.date).toBe('2026-12-31');
     expect(res.timezone).toBe('Asia/Kolkata');
-    expect(res.activities).toHaveLength(1);
-    expect(res.activities[0].id).toBe('act-1');
+    expect(res.activities).toHaveLength(2);
+    expect(res.activities.map((a) => a.id)).toEqual([
+      'act-morning',
+      'act-evening',
+    ]);
   });
 
   it('groups chronological schedule and summarizes pending, completed, and skipped counts', async () => {
+    const baseCreatedAt = new Date('2026-12-30T00:00:00.000Z');
     prismaMock.carePlanActivity.findMany.mockResolvedValueOnce([
       {
         id: 'act-1',
         scheduledDate: new Date('2026-12-30T00:00:00.000Z'),
+        createdAt: baseCreatedAt,
         status: CarePlanActivityStatus.COMPLETED,
       },
       {
         id: 'act-2',
         scheduledDate: new Date('2026-12-31T00:00:00.000Z'),
+        createdAt: baseCreatedAt,
         status: CarePlanActivityStatus.SKIPPED,
       },
       {
         id: 'act-3',
         scheduledDate: new Date('2026-12-31T00:00:00.000Z'),
+        createdAt: baseCreatedAt,
         status: CarePlanActivityStatus.PENDING,
       },
     ]);
@@ -124,5 +151,100 @@ describe('CarePlanScheduleService', () => {
       CarePlanActivityStatus.SKIPPED,
       'Busy',
     );
+  });
+
+  it('reschedules a pending owned activity within care plan bounds', async () => {
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: CarePlanActivityStatus.PENDING,
+      carePlan: {
+        id: 'plan-1',
+        userId: 'user-1',
+        startDate: new Date('2026-12-30T00:00:00.000Z'),
+        endDate: new Date('2027-01-12T00:00:00.000Z'),
+      },
+    });
+    prismaMock.carePlanActivity.update.mockResolvedValueOnce({
+      id: 'act-1',
+      scheduledDate: new Date('2027-01-03T00:00:00.000Z'),
+      scheduledTime: '09:00',
+      feedback: 'Moved to Sunday morning',
+    });
+
+    const updated = await service.rescheduleActivity('act-1', 'user-1', {
+      scheduledDate: '2027-01-03T00:00:00.000Z',
+      scheduledTime: '09:00',
+      feedback: 'Moved to Sunday morning',
+    });
+
+    expect(updated.scheduledDateKey).toBe('2027-01-03');
+    expect(updated.scheduledTime).toBe('09:00');
+  });
+
+  it('rejects rescheduling for foreign user, non-pending status, out-of-bounds date, and duplicate conflict', async () => {
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: CarePlanActivityStatus.PENDING,
+      carePlan: {
+        id: 'plan-1',
+        userId: 'other-user',
+        startDate: new Date('2026-12-30T00:00:00.000Z'),
+        endDate: new Date('2027-01-12T00:00:00.000Z'),
+      },
+    });
+    await expect(
+      service.rescheduleActivity('act-1', 'user-1', {
+        scheduledDate: '2027-01-03T00:00:00.000Z',
+      }),
+    ).rejects.toThrow(NotFoundException);
+
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: CarePlanActivityStatus.COMPLETED,
+      carePlan: {
+        id: 'plan-1',
+        userId: 'user-1',
+        startDate: new Date('2026-12-30T00:00:00.000Z'),
+        endDate: new Date('2027-01-12T00:00:00.000Z'),
+      },
+    });
+    await expect(
+      service.rescheduleActivity('act-1', 'user-1', {
+        scheduledDate: '2027-01-03T00:00:00.000Z',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: CarePlanActivityStatus.PENDING,
+      carePlan: {
+        id: 'plan-1',
+        userId: 'user-1',
+        startDate: new Date('2026-12-30T00:00:00.000Z'),
+        endDate: new Date('2027-01-12T00:00:00.000Z'),
+      },
+    });
+    await expect(
+      service.rescheduleActivity('act-1', 'user-1', {
+        scheduledDate: '2027-02-01T00:00:00.000Z',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: CarePlanActivityStatus.PENDING,
+      carePlan: {
+        id: 'plan-1',
+        userId: 'user-1',
+        startDate: new Date('2026-12-30T00:00:00.000Z'),
+        endDate: new Date('2027-01-12T00:00:00.000Z'),
+      },
+    });
+    prismaMock.carePlanActivity.update.mockRejectedValueOnce({ code: 'P2002' });
+    await expect(
+      service.rescheduleActivity('act-1', 'user-1', {
+        scheduledDate: '2027-01-03T00:00:00.000Z',
+      }),
+    ).rejects.toThrow(ConflictException);
   });
 });

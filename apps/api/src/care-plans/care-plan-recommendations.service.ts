@@ -84,6 +84,9 @@ function matchCitationsForCategory(
     SLEEP: ['sleep', 'recovery', 'rest'],
     STRESS: ['stress', 'calm', 'breathing'],
     CONSISTENCY: ['consistency', 'routine', 'habit', 'adherence'],
+    HYDRATION: ['hydration', 'water', 'fluid', 'nutrition'],
+    MINDFULNESS: ['mindfulness', 'stress', 'calm', 'breathing'],
+    GENERAL_WELLNESS: ['wellness', 'habit', 'routine', 'lifestyle'],
   };
   const keys = topicKeywords[category] ?? [];
   const matched = allCitations.filter((c) =>

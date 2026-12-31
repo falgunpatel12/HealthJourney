@@ -178,6 +178,40 @@ describe('Phase 4 Care Plans, Recommendations & Scheduling (e2e)', () => {
       .send({})
       .expect(400);
 
+    // 7b. Reschedule another pending activity & enforce ownership
+    const allActivities = (
+      await request(app.getHttpServer())
+        .get(`/care-plans/${planId}/activities?status=PENDING`)
+        .set('Authorization', `Bearer ${userAToken}`)
+        .expect(200)
+    ).body as Array<{ id: string; scheduledDate: string }>;
+
+    if (allActivities.length > 0) {
+      const pendingAct = allActivities[0];
+      const nextDay = new Date(
+        new Date(pendingAct.scheduledDate).getTime() + 86_400_000,
+      ).toISOString();
+
+      await request(app.getHttpServer())
+        .patch(`/care-plans/activities/${pendingAct.id}/reschedule`)
+        .set('Authorization', `Bearer ${userBToken}`)
+        .send({ scheduledDate: nextDay })
+        .expect(404);
+
+      const reschedRes = await request(app.getHttpServer())
+        .patch(`/care-plans/activities/${pendingAct.id}/reschedule`)
+        .set('Authorization', `Bearer ${userAToken}`)
+        .send({
+          scheduledDate: nextDay,
+          scheduledTime: '08:30',
+          feedback: 'Shifted to morning',
+        })
+        .expect(200);
+      expect((reschedRes.body as { scheduledTime: string }).scheduledTime).toBe(
+        '08:30',
+      );
+    }
+
     // 8. Generate & list recommendations
     const recRes = await request(app.getHttpServer())
       .post('/care-plans/recommendations')

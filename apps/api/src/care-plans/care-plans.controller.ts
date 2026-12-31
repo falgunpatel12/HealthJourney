@@ -26,6 +26,7 @@ import { CreateCarePlanDto } from './dto/create-care-plan.dto';
 import { CreateRecommendationsDto } from './dto/create-recommendations.dto';
 import { GenerateCarePlanDto } from './dto/generate-care-plan.dto';
 import { RegenerateCarePlanDto } from './dto/regenerate-care-plan.dto';
+import { RescheduleCarePlanActivityDto } from './dto/reschedule-care-plan-activity.dto';
 import { UpdateActivityFeedbackDto } from './dto/update-care-plan-activity.dto';
 import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 
@@ -180,6 +181,20 @@ export class CarePlansController {
       activityId,
       req.user.userId,
       body?.feedback,
+    );
+  }
+
+  @Patch('activities/:activityId/reschedule')
+  @ApiOperation({ summary: 'Reschedule a pending owned care plan activity' })
+  rescheduleActivity(
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+    @Request() req: { user: { userId: string } },
+    @Body() body: RescheduleCarePlanActivityDto,
+  ) {
+    return this.scheduleService.rescheduleActivity(
+      activityId,
+      req.user.userId,
+      body,
     );
   }
 

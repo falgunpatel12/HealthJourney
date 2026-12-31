@@ -258,6 +258,7 @@ export class CarePlansService implements OnModuleInit, OnModuleDestroy {
           description: dto.description?.trim() || null,
           category: dto.category ?? CarePlanActivityCategory.HABITS,
           scheduledDate: scheduled,
+          scheduledTime: dto.scheduledTime?.trim() || null,
           estimatedDuration: dto.estimatedDuration ?? 15,
           status: CarePlanActivityStatus.PENDING,
         },

@@ -181,3 +181,84 @@ export interface DeleteConversationResponse {
   deleted: boolean;
   id: string;
 }
+
+export type CarePlanStatus = 'ACTIVE' | 'COMPLETED' | 'PAUSED';
+
+export type CarePlanActivityCategory =
+  | 'FITNESS'
+  | 'HABITS'
+  | 'NUTRITION'
+  | 'SLEEP'
+  | 'STRESS'
+  | 'CONSISTENCY'
+  | 'HYDRATION'
+  | 'MINDFULNESS'
+  | 'GENERAL_WELLNESS';
+
+export type CarePlanActivityStatus = 'PENDING' | 'COMPLETED' | 'SKIPPED';
+
+export interface CarePlanActivityItem {
+  id: string;
+  carePlanId: string;
+  title: string;
+  description?: string | null;
+  category: CarePlanActivityCategory;
+  scheduledDate: string;
+  scheduledDateKey?: string;
+  scheduledTime?: string | null;
+  estimatedDuration: number;
+  status: CarePlanActivityStatus;
+  completedAt?: string | null;
+  feedback?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CarePlanItem {
+  id: string;
+  userId: string;
+  title: string;
+  description?: string | null;
+  goal?: string | null;
+  status: CarePlanStatus;
+  durationDays: number;
+  startDate: string;
+  endDate?: string | null;
+  isAiGenerated: boolean;
+  createdAt: string;
+  updatedAt: string;
+  activities?: CarePlanActivityItem[];
+}
+
+export interface TodayCarePlanActivitiesResponse {
+  carePlanId: string;
+  date: string;
+  timezone: string;
+  activities: CarePlanActivityItem[];
+}
+
+export interface CarePlanScheduleResponse {
+  carePlanId: string;
+  title: string;
+  status: CarePlanStatus;
+  startDate: string;
+  endDate?: string | null;
+  timezone: string;
+  summary: {
+    total: number;
+    pending: number;
+    completed: number;
+    skipped: number;
+  };
+  days: Array<{
+    date: string;
+    activities: CarePlanActivityItem[];
+  }>;
+}
+
+export interface RescheduleCarePlanActivityInput {
+  scheduledDate: string;
+  scheduledTime?: string;
+  feedback?: string;
+}
+

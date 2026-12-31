@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,8 +8,20 @@ import { CarePlanActivityStatus } from '@prisma/client';
 import { getIndiaDateKey } from '../common/utils/date.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CarePlansService } from './care-plans.service';
+import { RescheduleCarePlanActivityDto } from './dto/reschedule-care-plan-activity.dto';
 
 const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const TIME_BUCKET_ORDER: Record<string, string> = {
+  MORNING: '08:00',
+  AFTERNOON: '13:00',
+  EVENING: '19:00',
+};
+
+function sortableTimeKey(scheduledTime: string | null | undefined): string {
+  if (!scheduledTime) return '99:99';
+  return TIME_BUCKET_ORDER[scheduledTime] ?? scheduledTime;
+}
 
 @Injectable()
 export class CarePlanScheduleService {
@@ -32,6 +45,24 @@ export class CarePlanScheduleService {
       throw new NotFoundException('Care plan not found');
     }
     return plan;
+  }
+
+  private sortChronologically<
+    T extends {
+      scheduledDate: Date;
+      scheduledTime?: string | null;
+      createdAt: Date;
+    },
+  >(rows: T[]): T[] {
+    return [...rows].sort((a, b) => {
+      const dateDiff = a.scheduledDate.getTime() - b.scheduledDate.getTime();
+      if (dateDiff !== 0) return dateDiff;
+      const timeDiff = sortableTimeKey(a.scheduledTime).localeCompare(
+        sortableTimeKey(b.scheduledTime),
+      );
+      if (timeDiff !== 0) return timeDiff;
+      return a.createdAt.getTime() - b.createdAt.getTime();
+    });
   }
 
   async listActivities(
@@ -60,7 +91,7 @@ export class CarePlanScheduleService {
       orderBy: [{ scheduledDate: 'asc' }, { createdAt: 'asc' }],
     });
 
-    const mapped = rows.map((row) => ({
+    const mapped = this.sortChronologically(rows).map((row) => ({
       ...row,
       scheduledDateKey: getIndiaDateKey(row.scheduledDate),
     }));
@@ -83,7 +114,7 @@ export class CarePlanScheduleService {
       orderBy: [{ scheduledDate: 'asc' }, { createdAt: 'asc' }],
     });
 
-    const activities = rows
+    const activities = this.sortChronologically(rows)
       .map((row) => ({
         ...row,
         scheduledDateKey: getIndiaDateKey(row.scheduledDate),
@@ -100,10 +131,12 @@ export class CarePlanScheduleService {
 
   async getSchedule(carePlanId: string, userId: string) {
     const plan = await this.verifyOwnedPlan(carePlanId, userId);
-    const rows = await this.prisma.carePlanActivity.findMany({
-      where: { carePlanId },
-      orderBy: [{ scheduledDate: 'asc' }, { createdAt: 'asc' }],
-    });
+    const rows = this.sortChronologically(
+      await this.prisma.carePlanActivity.findMany({
+        where: { carePlanId },
+        orderBy: [{ scheduledDate: 'asc' }, { createdAt: 'asc' }],
+      }),
+    );
 
     const grouped = new Map<
       string,
@@ -165,5 +198,83 @@ export class CarePlanScheduleService {
       CarePlanActivityStatus.SKIPPED,
       feedback,
     );
+  }
+
+  async rescheduleActivity(
+    activityId: string,
+    userId: string,
+    dto: RescheduleCarePlanActivityDto,
+  ) {
+    const activity = await this.prisma.carePlanActivity.findUnique({
+      where: { id: activityId },
+      include: {
+        carePlan: {
+          select: {
+            id: true,
+            userId: true,
+            startDate: true,
+            endDate: true,
+          },
+        },
+      },
+    });
+
+    if (!activity || activity.carePlan.userId !== userId) {
+      throw new NotFoundException('Care plan activity not found');
+    }
+
+    if (activity.status !== CarePlanActivityStatus.PENDING) {
+      throw new BadRequestException(
+        `Cannot reschedule an activity with status ${activity.status}`,
+      );
+    }
+
+    const nextDate = new Date(dto.scheduledDate);
+    if (Number.isNaN(nextDate.getTime())) {
+      throw new BadRequestException('Invalid scheduledDate');
+    }
+
+    const nextKey = getIndiaDateKey(nextDate);
+    const startKey = getIndiaDateKey(activity.carePlan.startDate);
+    const endKey = activity.carePlan.endDate
+      ? getIndiaDateKey(activity.carePlan.endDate)
+      : null;
+
+    if (nextKey < startKey || (endKey !== null && nextKey > endKey)) {
+      throw new BadRequestException(
+        'Rescheduled date must fall within the care plan start and end dates',
+      );
+    }
+
+    try {
+      const updated = await this.prisma.carePlanActivity.update({
+        where: { id: activityId },
+        data: {
+          scheduledDate: nextDate,
+          ...(dto.scheduledTime !== undefined
+            ? { scheduledTime: dto.scheduledTime.trim() || null }
+            : {}),
+          ...(dto.feedback !== undefined
+            ? { feedback: dto.feedback.trim() || null }
+            : {}),
+        },
+      });
+      return {
+        ...updated,
+        scheduledDateKey: getIndiaDateKey(updated.scheduledDate),
+      };
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: unknown }).code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'An activity with this title is already scheduled for that date',
+        );
+      }
+      throw error;
+    }
   }
 }

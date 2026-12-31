@@ -236,3 +236,76 @@ export function sendConversationMessage(
     token,
   );
 }
+
+export function listCarePlans(token: string) {
+  return request<import('../types/api').CarePlanItem[]>(
+    '/care-plans',
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function getTodayCarePlanActivities(
+  token: string,
+  carePlanId: string,
+) {
+  return request<import('../types/api').TodayCarePlanActivitiesResponse>(
+    `/care-plans/${encodeURIComponent(carePlanId)}/activities/today`,
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function getCarePlanSchedule(token: string, carePlanId: string) {
+  return request<import('../types/api').CarePlanScheduleResponse>(
+    `/care-plans/${encodeURIComponent(carePlanId)}/schedule`,
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function completeCarePlanActivity(
+  token: string,
+  activityId: string,
+  feedback?: string,
+) {
+  return request<import('../types/api').CarePlanActivityItem>(
+    `/care-plans/activities/${encodeURIComponent(activityId)}/complete`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(feedback?.trim() ? { feedback: feedback.trim() } : {}),
+    },
+    token,
+  );
+}
+
+export function skipCarePlanActivity(
+  token: string,
+  activityId: string,
+  feedback?: string,
+) {
+  return request<import('../types/api').CarePlanActivityItem>(
+    `/care-plans/activities/${encodeURIComponent(activityId)}/skip`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(feedback?.trim() ? { feedback: feedback.trim() } : {}),
+    },
+    token,
+  );
+}
+
+export function rescheduleCarePlanActivity(
+  token: string,
+  activityId: string,
+  input: import('../types/api').RescheduleCarePlanActivityInput,
+) {
+  return request<import('../types/api').CarePlanActivityItem>(
+    `/care-plans/activities/${encodeURIComponent(activityId)}/reschedule`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+

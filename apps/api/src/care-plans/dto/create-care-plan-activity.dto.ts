@@ -7,6 +7,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -36,6 +37,20 @@ export class CreateCarePlanActivityDto {
   @ApiProperty({ example: '2026-12-31T00:00:00.000Z' })
   @IsDateString()
   scheduledDate: string;
+
+  @ApiPropertyOptional({
+    example: '08:00',
+    description: 'Optional HH:MM (24-hour) or MORNING/AFTERNOON/EVENING',
+    maxLength: 20,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$|^(MORNING|AFTERNOON|EVENING)$/, {
+    message:
+      'scheduledTime must be HH:MM (24-hour) or MORNING/AFTERNOON/EVENING',
+  })
+  scheduledTime?: string;
 
   @ApiPropertyOptional({ example: 20, minimum: 1, maximum: 480, default: 15 })
   @IsOptional()

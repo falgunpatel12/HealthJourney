@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { AssessmentScreen } from './src/screens/AssessmentScreen';
 import { CareCoachScreen } from './src/screens/CareCoachScreen';
+import { DailyCarePlanScreen } from './src/screens/DailyCarePlanScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { TodayTasksScreen } from './src/screens/TodayTasksScreen';
 import { TaskCompletionScreen } from './src/screens/TaskCompletionScreen';
@@ -22,7 +23,7 @@ import {
 } from './src/services/token-storage';
 import type { RoutineTaskItem } from './src/types/api';
 
-type ActiveTab = 'today' | 'assessment' | 'coach' | 'progress';
+type ActiveTab = 'today' | 'careplan' | 'assessment' | 'coach' | 'progress';
 
 export default function App() {
   const [token, setToken] = useState<string | null>(null);
@@ -124,11 +125,13 @@ export default function App() {
     ? 'Task Details'
     : activeTab === 'today'
       ? 'Daily Care Routine'
-      : activeTab === 'assessment'
-        ? 'Lifestyle Assessment'
-        : activeTab === 'coach'
-          ? 'Wellness Care Coach'
-          : 'Weekly Adherence';
+      : activeTab === 'careplan'
+        ? 'Care Plan Schedule'
+        : activeTab === 'assessment'
+          ? 'Lifestyle Assessment'
+          : activeTab === 'coach'
+            ? 'Wellness Care Coach'
+            : 'Weekly Adherence';
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -156,6 +159,8 @@ export default function App() {
             onRefresh={() => void loadTasks(token, true)}
             onSelectTask={(task) => setSelectedTask(task)}
           />
+        ) : activeTab === 'careplan' ? (
+          <DailyCarePlanScreen token={token} onLogout={handleLogout} />
         ) : activeTab === 'assessment' ? (
           <AssessmentScreen token={token} />
         ) : activeTab === 'coach' ? (
@@ -170,6 +175,7 @@ export default function App() {
           {(
             [
               { id: 'today', label: 'Today' },
+              { id: 'careplan', label: 'Plan' },
               { id: 'assessment', label: 'Assess' },
               { id: 'coach', label: 'Coach' },
               { id: 'progress', label: 'Progress' },
