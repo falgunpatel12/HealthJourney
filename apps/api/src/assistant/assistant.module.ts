@@ -100,6 +100,7 @@ import { VoyageEmbeddingProvider } from './providers/voyage-embedding.provider';
     LLM_PROVIDER,
     EMBEDDING_PROVIDER,
     AssistantService,
+    CareContextBuilder,
     ChunkingService,
     KnowledgeIngestionService,
     KnowledgeRetrievalService,

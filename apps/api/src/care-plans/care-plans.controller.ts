@@ -12,12 +12,15 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { AiCarePlanGeneratorService } from './ai-care-plan-generator.service';
 import { CarePlansService } from './care-plans.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CreateCarePlanActivityDto } from './dto/create-care-plan-activity.dto';
 import { CreateCarePlanDto } from './dto/create-care-plan.dto';
+import { GenerateCarePlanDto } from './dto/generate-care-plan.dto';
+import { RegenerateCarePlanDto } from './dto/regenerate-care-plan.dto';
 import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 
 @ApiTags('Care Plans')
@@ -25,7 +28,10 @@ import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 @Controller('care-plans')
 @UseGuards(JwtAuthGuard)
 export class CarePlansController {
-  constructor(private readonly carePlansService: CarePlansService) {}
+  constructor(
+    private readonly carePlansService: CarePlansService,
+    private readonly aiCarePlanGeneratorService: AiCarePlanGeneratorService,
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -36,6 +42,17 @@ export class CarePlansController {
   @Roles('ADMIN')
   create(@Body() body: CreateCarePlanDto) {
     return this.carePlansService.create(body);
+  }
+
+  @Post('generate')
+  @ApiOperation({
+    summary: 'Generate a personalized AI wellness care plan for the signed-in user',
+  })
+  generate(
+    @Request() req: { user: { userId: string } },
+    @Body() body: GenerateCarePlanDto,
+  ) {
+    return this.aiCarePlanGeneratorService.generate(req.user.userId, body);
   }
 
   @Get()
@@ -51,6 +68,22 @@ export class CarePlansController {
     @Request() req: { user: { userId: string } },
   ) {
     return this.carePlansService.findOne(id, req.user.userId);
+  }
+
+  @Post(':id/regenerate')
+  @ApiOperation({
+    summary: 'Regenerate an owned care plan with explicit replacement consent',
+  })
+  regenerate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+    @Body() body: RegenerateCarePlanDto,
+  ) {
+    return this.aiCarePlanGeneratorService.regenerate(
+      id,
+      req.user.userId,
+      body,
+    );
   }
 
   @Patch(':id')
