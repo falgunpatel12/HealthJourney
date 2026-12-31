@@ -425,8 +425,8 @@ export class CareContextBuilder {
         endDate: plan.endDate ? plan.endDate.toISOString() : null,
         endDateKey: plan.endDate ? getIndiaDateKey(plan.endDate) : null,
         brand: {
-          name: sanitizeText(plan.brand.name, MAX_SHORT_TEXT) ?? 'HealthJourney',
-          slug: sanitizeText(plan.brand.slug, MAX_SHORT_TEXT) ?? 'default',
+          name: sanitizeText(plan.brand?.name, MAX_SHORT_TEXT) ?? 'HealthJourney',
+          slug: sanitizeText(plan.brand?.slug, MAX_SHORT_TEXT) ?? 'default',
         },
         progress: {
           currentDay,

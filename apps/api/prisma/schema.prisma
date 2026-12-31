@@ -30,6 +30,21 @@ enum CarePlanStatus {
   PAUSED
 }
 
+enum CarePlanActivityCategory {
+  FITNESS
+  HABITS
+  NUTRITION
+  SLEEP
+  STRESS
+  CONSISTENCY
+}
+
+enum CarePlanActivityStatus {
+  PENDING
+  COMPLETED
+  SKIPPED
+}
+
 enum TimeOfDay {
   MORNING
   AFTERNOON
@@ -80,10 +95,11 @@ model User {
   role                UserRole             @default(CUSTOMER)
   assessments         Assessment[]
   carePlans           CarePlan[]
-  routineCompletions  RoutineCompletion[]
-  conversations       Conversation[]
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  routineCompletions      RoutineCompletion[]
+  conversations           Conversation[]
+  carePlanRecommendations CarePlanRecommendation[]
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
 }
 
 model Brand {
@@ -121,24 +137,69 @@ model Assessment {
 }
 
 model CarePlan {
-  id           String         @id @default(uuid())
-  userId       String
-  brandId      String
-  title        String
-  description  String?
-  durationDays Int            @default(30)
-  status       CarePlanStatus @default(ACTIVE)
-  startDate    DateTime       @default(now())
-  endDate      DateTime?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id            String         @id @default(uuid())
+  userId        String
+  brandId       String?
+  title         String
+  description   String?
+  goal          String?
+  durationDays  Int            @default(30)
+  status        CarePlanStatus @default(ACTIVE)
+  isAiGenerated Boolean        @default(false)
+  metadata      Json?
+  startDate     DateTime       @default(now())
+  endDate       DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
-  user         User          @relation(fields: [userId], references: [id])
-  brand        Brand         @relation(fields: [brandId], references: [id])
+  user         User               @relation(fields: [userId], references: [id])
+  brand        Brand?             @relation(fields: [brandId], references: [id])
   routineTasks RoutineTask[]
+  activities   CarePlanActivity[]
 
   @@index([userId])
+  @@index([userId, status])
   @@index([brandId])
+}
+
+model CarePlanActivity {
+  id                String                   @id @default(uuid())
+  carePlanId        String
+  title             String
+  description       String?
+  category          CarePlanActivityCategory @default(HABITS)
+  scheduledDate     DateTime
+  estimatedDuration Int                      @default(15)
+  status            CarePlanActivityStatus   @default(PENDING)
+  completedAt       DateTime?
+  feedback          String?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  carePlan CarePlan @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+
+  @@unique([carePlanId, scheduledDate, title])
+  @@index([carePlanId, scheduledDate])
+  @@index([carePlanId, status])
+}
+
+model CarePlanRecommendation {
+  id                String                   @id @default(uuid())
+  userId            String
+  title             String
+  category          CarePlanActivityCategory @default(HABITS)
+  description       String
+  reason            String
+  suggestedDuration String?
+  citations         Json?
+  contentHash       String
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contentHash])
+  @@index([userId, createdAt])
 }
 
 model RoutineTask {

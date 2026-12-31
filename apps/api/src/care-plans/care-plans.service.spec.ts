@@ -15,10 +15,16 @@ describe('CarePlansService', () => {
     carePlan: {
       create: jest.fn(),
       findMany: jest.fn(),
+      findFirst: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
       delete: jest.fn(),
+    },
+    carePlanActivity: {
+      create: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
     },
     routineTask: {
       findMany: jest.fn(),
@@ -143,5 +149,91 @@ describe('CarePlansService', () => {
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(updated.durationDays).toBe(14);
+  });
+
+  it('rejects findOne for a care plan owned by another user', async () => {
+    prismaMock.carePlan.findUnique.mockResolvedValue({
+      id: 'plan-1',
+      userId: 'user-owner',
+    });
+
+    await expect(service.findOne('plan-1', 'user-other')).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('creates a CarePlanActivity within plan date bounds and rejects out-of-range dates or foreign plans', async () => {
+    prismaMock.carePlan.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.createActivity('plan-foreign', 'user-1', {
+        title: 'Walk',
+        scheduledDate: '2026-12-31T00:00:00.000Z',
+      }),
+    ).rejects.toThrow(NotFoundException);
+
+    prismaMock.carePlan.findFirst.mockResolvedValue({
+      id: 'plan-1',
+      startDate: new Date('2026-12-25T00:00:00.000Z'),
+      endDate: new Date('2027-01-24T00:00:00.000Z'),
+    });
+
+    await expect(
+      service.createActivity('plan-1', 'user-1', {
+        title: 'Out of range',
+        scheduledDate: '2027-02-01T00:00:00.000Z',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    prismaMock.carePlanActivity.create.mockResolvedValue({
+      id: 'act-1',
+      carePlanId: 'plan-1',
+      title: 'Evening Breathing',
+      status: 'PENDING',
+    });
+
+    const created = await service.createActivity('plan-1', 'user-1', {
+      title: 'Evening Breathing',
+      scheduledDate: '2026-12-31T00:00:00.000Z',
+      estimatedDuration: 10,
+    });
+    expect(created.id).toBe('act-1');
+  });
+
+  it('transitions activity status idempotently and rejects invalid transitions or unauthorized access', async () => {
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: 'PENDING',
+      carePlan: { userId: 'other-user' },
+    });
+    await expect(
+      service.transitionActivityStatus('act-1', 'user-1', 'COMPLETED'),
+    ).rejects.toThrow(NotFoundException);
+
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: 'SKIPPED',
+      carePlan: { userId: 'user-1' },
+    });
+    await expect(
+      service.transitionActivityStatus('act-1', 'user-1', 'COMPLETED'),
+    ).rejects.toThrow(BadRequestException);
+
+    prismaMock.carePlanActivity.findUnique.mockResolvedValueOnce({
+      id: 'act-1',
+      status: 'PENDING',
+      carePlan: { userId: 'user-1' },
+    });
+    prismaMock.carePlanActivity.update.mockResolvedValueOnce({
+      id: 'act-1',
+      status: 'COMPLETED',
+    });
+
+    const completed = await service.transitionActivityStatus(
+      'act-1',
+      'user-1',
+      'COMPLETED',
+      'Felt calm',
+    );
+    expect(completed.status).toBe('COMPLETED');
   });
 });

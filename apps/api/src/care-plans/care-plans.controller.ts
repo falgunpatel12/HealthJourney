@@ -16,6 +16,7 @@ import { CarePlansService } from './care-plans.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { CreateCarePlanActivityDto } from './dto/create-care-plan-activity.dto';
 import { CreateCarePlanDto } from './dto/create-care-plan.dto';
 import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 
@@ -61,6 +62,16 @@ export class CarePlansController {
     @Body() body: UpdateCarePlanDto,
   ) {
     return this.carePlansService.update(id, body);
+  }
+
+  @Post(':id/activities')
+  @ApiOperation({ summary: 'Add a scheduled activity to an owned care plan' })
+  createActivity(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+    @Body() body: CreateCarePlanActivityDto,
+  ) {
+    return this.carePlansService.createActivity(id, req.user.userId, body);
   }
 
   @Delete(':id')

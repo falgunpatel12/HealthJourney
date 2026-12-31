@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -7,8 +8,16 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { CarePlanStatus, RoutineRecurrence, TimeOfDay } from '@prisma/client';
+import {
+  CarePlanActivityCategory,
+  CarePlanActivityStatus,
+  CarePlanStatus,
+  RoutineRecurrence,
+  TimeOfDay,
+} from '@prisma/client';
+import { getIndiaDateKey } from '../common/utils/date.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateCarePlanActivityDto } from './dto/create-care-plan-activity.dto';
 import { CreateCarePlanDto } from './dto/create-care-plan.dto';
 import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 
@@ -195,6 +204,9 @@ export class CarePlansService implements OnModuleInit, OnModuleDestroy {
         routineTasks: {
           orderBy: [{ dayNumber: 'asc' }, { createdAt: 'asc' }],
         },
+        activities: {
+          orderBy: [{ scheduledDate: 'asc' }, { createdAt: 'asc' }],
+        },
       },
     });
 
@@ -207,6 +219,112 @@ export class CarePlansService implements OnModuleInit, OnModuleDestroy {
     }
 
     return carePlan;
+  }
+
+  async createActivity(
+    carePlanId: string,
+    userId: string,
+    dto: CreateCarePlanActivityDto,
+  ) {
+    const carePlan = await this.prisma.carePlan.findFirst({
+      where: { id: carePlanId, userId },
+      select: { id: true, startDate: true, endDate: true },
+    });
+
+    if (!carePlan) {
+      throw new NotFoundException('Care plan not found');
+    }
+
+    const scheduled = new Date(dto.scheduledDate);
+    if (Number.isNaN(scheduled.getTime())) {
+      throw new BadRequestException('Invalid scheduledDate');
+    }
+
+    const scheduledKey = getIndiaDateKey(scheduled);
+    const startKey = getIndiaDateKey(carePlan.startDate);
+    const endKey = carePlan.endDate ? getIndiaDateKey(carePlan.endDate) : null;
+
+    if (scheduledKey < startKey || (endKey !== null && scheduledKey > endKey)) {
+      throw new BadRequestException(
+        'Activity scheduledDate must fall within the care plan start and end dates',
+      );
+    }
+
+    try {
+      return await this.prisma.carePlanActivity.create({
+        data: {
+          carePlanId: carePlan.id,
+          title: dto.title.trim(),
+          description: dto.description?.trim() || null,
+          category: dto.category ?? CarePlanActivityCategory.HABITS,
+          scheduledDate: scheduled,
+          estimatedDuration: dto.estimatedDuration ?? 15,
+          status: CarePlanActivityStatus.PENDING,
+        },
+      });
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: unknown }).code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'An activity with this title is already scheduled for that date',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async transitionActivityStatus(
+    activityId: string,
+    userId: string,
+    targetStatus: CarePlanActivityStatus,
+    feedback?: string,
+  ) {
+    if (
+      targetStatus !== CarePlanActivityStatus.COMPLETED &&
+      targetStatus !== CarePlanActivityStatus.SKIPPED
+    ) {
+      throw new BadRequestException('Invalid target activity status');
+    }
+
+    const activity = await this.prisma.carePlanActivity.findUnique({
+      where: { id: activityId },
+      include: {
+        carePlan: {
+          select: { userId: true },
+        },
+      },
+    });
+
+    if (!activity || activity.carePlan.userId !== userId) {
+      throw new NotFoundException('Care plan activity not found');
+    }
+
+    if (activity.status === targetStatus) {
+      return {
+        ...activity,
+        carePlan: undefined,
+      };
+    }
+
+    if (activity.status !== CarePlanActivityStatus.PENDING) {
+      throw new BadRequestException(
+        `Cannot transition activity from ${activity.status} to ${targetStatus}`,
+      );
+    }
+
+    return this.prisma.carePlanActivity.update({
+      where: { id: activityId },
+      data: {
+        status: targetStatus,
+        completedAt:
+          targetStatus === CarePlanActivityStatus.COMPLETED ? new Date() : null,
+        ...(feedback !== undefined ? { feedback: feedback.trim() || null } : {}),
+      },
+    });
   }
 
   async update(id: string, data: UpdateCarePlanDto) {
