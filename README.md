@@ -247,6 +247,19 @@ Latest verified results (Node `v24.24.0`, local `pgvector/pgvector:pg16`, `ASSIS
 
 ---
 
+## Phase 4: Intelligent Care Plans (Complete — M1–M9)
+
+HealthJourney 2.0 Phase 4 adds AI-assisted personalized care plans, assessment-informed recommendations, `Asia/Kolkata` daily scheduling & rescheduling, progress & streak tracking, adaptive feedback-driven adjustments, and full Mobile & Admin integration:
+
+- [`PHASE_4_TAKEOVER_AUDIT.md`](./PHASE_4_TAKEOVER_AUDIT.md) — Takeover audit & M5–M9 plan
+- [`PHASE_4_PROGRESS.md`](./PHASE_4_PROGRESS.md) — Complete M1–M9 milestone ledger
+- [`PHASE_4_TEST_REPORT.md`](./PHASE_4_TEST_REPORT.md) — Verified test results (39/39 API unit suites / 332 tests, 9/9 API E2E suites / 17 tests, Admin 5/5 tests, Mobile typecheck/tests/web export)
+- [`PHASE_4_SECURITY_REPORT.md`](./PHASE_4_SECURITY_REPORT.md) — RBAC, ownership isolation, validation, and Phase 3 safety gates
+- [`PHASE_4_DEPLOYMENT_GUIDE.md`](./PHASE_4_DEPLOYMENT_GUIDE.md) — Migrations, API, Admin, and Mobile deployment guide
+- [`PHASE_4_FINAL_HANDOVER.md`](./PHASE_4_FINAL_HANDOVER.md) — Final Phase 4 handover summary
+
+---
+
 ## Screenshots
 
 No screenshot image files are currently checked into the repository. Recommended future additions under `docs/screenshots/`:
