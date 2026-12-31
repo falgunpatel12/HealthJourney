@@ -12,6 +12,7 @@ import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { PushNotificationService } from './push-notification.service';
 import { PUSH_TRANSPORT } from './push-transport.interface';
+import { ReminderScheduleService } from './reminder-schedule.service';
 
 @Module({
   imports: [CarePlansModule],
@@ -37,6 +38,7 @@ import { PUSH_TRANSPORT } from './push-transport.interface';
     PushNotificationService,
     NotificationDispatcherService,
     CarePlanReminderService,
+    ReminderScheduleService,
     NotificationSchedulerService,
   ],
   exports: [
@@ -46,6 +48,7 @@ import { PUSH_TRANSPORT } from './push-transport.interface';
     PushNotificationService,
     NotificationDispatcherService,
     CarePlanReminderService,
+    ReminderScheduleService,
     PUSH_TRANSPORT,
   ],
 })

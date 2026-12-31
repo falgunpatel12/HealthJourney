@@ -14,11 +14,14 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { DeviceTokenService } from './device-token.service';
+import { CreateReminderScheduleDto } from './dto/create-reminder-schedule.dto';
 import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
+import { UpdateReminderScheduleDto } from './dto/update-reminder-schedule.dto';
 import { NotificationPreferencesService } from './notification-preferences.service';
 import { NotificationsService } from './notifications.service';
+import { ReminderScheduleService } from './reminder-schedule.service';
 
 @ApiTags('Notifications')
 @ApiBearerAuth()
@@ -29,6 +32,7 @@ export class NotificationsController {
     private readonly notificationsService: NotificationsService,
     private readonly preferencesService: NotificationPreferencesService,
     private readonly deviceTokenService: DeviceTokenService,
+    private readonly reminderScheduleService: ReminderScheduleService,
   ) {}
 
   @Post('devices')
@@ -70,6 +74,70 @@ export class NotificationsController {
     @Body() body: UpdateNotificationPreferencesDto,
   ) {
     return this.preferencesService.updatePreferences(req.user.userId, body);
+  }
+
+  @Get('reminders/suggestions')
+  @ApiOperation({
+    summary: 'Get deterministic smart reminder time suggestions outside quiet hours and conflicts',
+  })
+  getSuggestedReminderTimes(@Request() req: { user: { userId: string } }) {
+    return this.reminderScheduleService.getSuggestedTimes(req.user.userId);
+  }
+
+  @Post('reminders')
+  @ApiOperation({ summary: 'Create a custom reminder schedule' })
+  createReminderSchedule(
+    @Request() req: { user: { userId: string } },
+    @Body() body: CreateReminderScheduleDto,
+  ) {
+    return this.reminderScheduleService.createSchedule(req.user.userId, body);
+  }
+
+  @Get('reminders')
+  @ApiOperation({ summary: 'List custom reminder schedules for the signed-in user' })
+  listReminderSchedules(@Request() req: { user: { userId: string } }) {
+    return this.reminderScheduleService.listSchedules(req.user.userId);
+  }
+
+  @Patch('reminders/:id')
+  @ApiOperation({ summary: 'Update an owned custom reminder schedule' })
+  updateReminderSchedule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+    @Body() body: UpdateReminderScheduleDto,
+  ) {
+    return this.reminderScheduleService.updateSchedule(
+      id,
+      req.user.userId,
+      body,
+    );
+  }
+
+  @Patch('reminders/:id/pause')
+  @ApiOperation({ summary: 'Pause an owned custom reminder schedule' })
+  pauseReminderSchedule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.reminderScheduleService.pauseSchedule(id, req.user.userId);
+  }
+
+  @Patch('reminders/:id/resume')
+  @ApiOperation({ summary: 'Resume an owned custom reminder schedule' })
+  resumeReminderSchedule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.reminderScheduleService.resumeSchedule(id, req.user.userId);
+  }
+
+  @Delete('reminders/:id')
+  @ApiOperation({ summary: 'Delete an owned custom reminder schedule' })
+  deleteReminderSchedule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.reminderScheduleService.deleteSchedule(id, req.user.userId);
   }
 
   @Get()

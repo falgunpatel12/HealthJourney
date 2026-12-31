@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CarePlanReminderService } from './care-plan-reminder.service';
 import { NotificationDispatcherService } from './notification-dispatcher.service';
+import { ReminderScheduleService } from './reminder-schedule.service';
 
 @Injectable()
 export class NotificationSchedulerService {
@@ -13,6 +14,7 @@ export class NotificationSchedulerService {
   constructor(
     private readonly dispatcher: NotificationDispatcherService,
     private readonly reminderService: CarePlanReminderService,
+    private readonly reminderScheduleService?: ReminderScheduleService,
   ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES)
@@ -21,13 +23,20 @@ export class NotificationSchedulerService {
     this.planningRunning = true;
     try {
       const result = await this.reminderService.runReminderPlanningCycle();
+      const customResult = this.reminderScheduleService
+        ? await this.reminderScheduleService.planCustomReminderNotifications()
+        : { created: 0 };
       const total =
-        result.upcomingCreated + result.missedCreated + result.streakCreated;
+        result.upcomingCreated +
+        result.missedCreated +
+        result.streakCreated +
+        customResult.created;
       if (total > 0) {
         this.logger.log(
           JSON.stringify({
             event: 'care_plan_reminders_planned',
             ...result,
+            customCreated: customResult.created,
           }),
         );
       }

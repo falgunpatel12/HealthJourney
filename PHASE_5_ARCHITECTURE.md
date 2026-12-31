@@ -130,5 +130,7 @@ Because the deployment topology (`render.yaml` + `docker-compose.yml`) uses a si
 - **Idempotent Receipt Checking:** `NotificationDeliveryAttempt` records every ticket and receipt check; `Notification.receiptCheckedAt` & `expoReceiptStatus` prevent re-checking already-processed receipts.
 - **Environment Configuration:** Controlled by `NOTIFICATIONS_ENABLED` (`"false"` default), `EXPO_PUSH_ACCESS_TOKEN` (optional), and `NOTIFICATIONS_BATCH_SIZE` (`1..500`, default `50`).
 - **Care-Plan Reminder Planner (`CarePlanReminderService`):** Scans bounded `PENDING` activities on `ACTIVE` care plans every 5 minutes (`NotificationSchedulerService.handleReminderPlanningCron`), evaluates user local `dateKey` & `minutesOfDay` via `getZonedDateTimeParts` (`Intl.DateTimeFormat`), enforces `isWithinQuietHours` & user opt-outs, generates privacy-safe category reminders (`REMINDER_LEAD_MINUTES`, default 15m), missed-activity nudges (`MISSED_ACTIVITY_GRACE_MINUTES`, default 60m), and 3/7/14/30-day streak milestone notifications via `CarePlanProgressService` with deterministic `idempotencyKey`s.
+- **Custom Reminder Schedules (`ReminderSchedule` + `ReminderScheduleService`):** Supports user-defined daily/weekly/custom-day schedules (capped at 20 per user), deterministic conflict-free smart time suggestions (`GET /notifications/reminders/suggestions`, clearly marked `isConfirmedSchedule: false`), pause/resume/edit/delete with automatic cancellation of obsolete `PENDING` notifications, and Mobile `RemindersScreen` integration.
+
 
 

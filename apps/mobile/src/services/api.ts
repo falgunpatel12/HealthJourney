@@ -445,6 +445,76 @@ export function listCarePlanRecommendations(token: string) {
   );
 }
 
+export function listReminderSchedules(token: string) {
+  return request<import('../types/api').ReminderScheduleItem[]>(
+    '/notifications/reminders',
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function getSuggestedReminderTimes(token: string) {
+  return request<import('../types/api').SuggestedReminderTimesResponse>(
+    '/notifications/reminders/suggestions',
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function createReminderSchedule(
+  token: string,
+  input: import('../types/api').CreateReminderScheduleInput,
+) {
+  return request<import('../types/api').ReminderScheduleItem>(
+    '/notifications/reminders',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
+export function updateReminderSchedule(
+  token: string,
+  scheduleId: string,
+  input: import('../types/api').UpdateReminderScheduleInput,
+) {
+  return request<import('../types/api').ReminderScheduleItem>(
+    `/notifications/reminders/${encodeURIComponent(scheduleId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+    token,
+  );
+}
+
+export function pauseReminderSchedule(token: string, scheduleId: string) {
+  return request<import('../types/api').ReminderScheduleItem>(
+    `/notifications/reminders/${encodeURIComponent(scheduleId)}/pause`,
+    { method: 'PATCH', body: JSON.stringify({}) },
+    token,
+  );
+}
+
+export function resumeReminderSchedule(token: string, scheduleId: string) {
+  return request<import('../types/api').ReminderScheduleItem>(
+    `/notifications/reminders/${encodeURIComponent(scheduleId)}/resume`,
+    { method: 'PATCH', body: JSON.stringify({}) },
+    token,
+  );
+}
+
+export function deleteReminderSchedule(token: string, scheduleId: string) {
+  return request<{ deleted: boolean; id: string }>(
+    `/notifications/reminders/${encodeURIComponent(scheduleId)}`,
+    { method: 'DELETE' },
+    token,
+  );
+}
+
+
 
 
 

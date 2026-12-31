@@ -380,6 +380,56 @@ export interface GenerateCarePlanResponse {
   disclaimer?: string;
 }
 
+export type ReminderFrequency = 'DAILY' | 'WEEKLY' | 'CUSTOM_DAYS';
+
+export interface ReminderScheduleItem {
+  id: string;
+  userId: string;
+  title: string;
+  category: CarePlanActivityCategory;
+  frequency: ReminderFrequency;
+  reminderTime: string;
+  daysOfWeek: number[];
+  timezone: string;
+  isPaused: boolean;
+  lastTriggeredDateKey?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateReminderScheduleInput {
+  title: string;
+  category?: CarePlanActivityCategory;
+  frequency?: ReminderFrequency;
+  reminderTime: string;
+  daysOfWeek?: number[];
+  timezone?: string;
+}
+
+export interface UpdateReminderScheduleInput {
+  title?: string;
+  category?: CarePlanActivityCategory;
+  frequency?: ReminderFrequency;
+  reminderTime?: string;
+  daysOfWeek?: number[];
+  timezone?: string;
+}
+
+export interface SuggestedReminderTimeItem {
+  time: string;
+  label: string;
+  reason: string;
+  isConfirmedSchedule: boolean;
+}
+
+export interface SuggestedReminderTimesResponse {
+  timezone: string;
+  quietHoursStart?: string | null;
+  quietHoursEnd?: string | null;
+  suggestions: SuggestedReminderTimeItem[];
+}
+
+
 
 
 

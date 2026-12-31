@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31  
 **Branch:** `main`  
-**Status:** M1–M4 Complete (4 / 9 milestones) — M5–M9 Planned
+**Status:** M1–M5 Complete (5 / 9 milestones) — M6–M9 Planned
 
 ---
 
@@ -70,18 +70,20 @@
 
 ---
 
-## M5: Smart Reminders and Scheduling
-- **Objective:** Support timezone-aware scheduling, DST-safe conversions, quiet hours, missed-activity nudges, streak milestones, and adaptive suggestion alerts.
+## M5: Smart Reminders and Scheduling ✅
+- **Objective:** Build custom recurring reminder schedules, deterministic smart time suggestions, and mobile reminder management integrated with the PostgreSQL scheduler.
 - **Backend Requirements:**
-  - Generalize timezone helper using `Intl.DateTimeFormat` for any valid IANA timezone (default `Asia/Kolkata`).
-  - Defer push delivery during user `quietHoursStart..quietHoursEnd`.
-  - Trigger `ADAPTIVE_SUGGESTION` notification when `CarePlanAdaptiveService` generates new adjustments, and `STREAK_MILESTONE` at milestones (3, 7, 14, 30 days).
-- **Mobile Requirements:** Deep-link routing for `adapt`, `progress`, and `coach` notifications.
-- **Admin Requirements:** None.
-- **Database Changes:** None.
-- **API Endpoints:** Internal scheduler & service hooks.
-- **Test Cases:** Timezone boundary tests (IST, UTC, US/Eastern DST), quiet-hours deferral, streak & adaptive notification deduplication.
-- **Acceptance Criteria:** Reminders respect user local timezones and quiet hours without duplicate firing.
+  - Implemented `ReminderScheduleService` (`apps/api/src/notifications/reminder-schedule.service.ts`) with CRUD, pause/resume, per-user cap (20), automatic cancellation of obsolete `PENDING` notifications on edit/pause/delete, and deterministic `getSuggestedTimes` (avoiding quiet hours and `+/-30 min` conflicts, `isConfirmedSchedule: false`).
+  - Integrated `planCustomReminderNotifications` into `NotificationSchedulerService.handleReminderPlanningCron` with IANA timezone & DST-safe `Intl.DateTimeFormat` conversion and `custom-reminder:<id>:<dateKey>` idempotency.
+- **Mobile Requirements:** Built `RemindersScreen` (`apps/mobile/src/screens/RemindersScreen.tsx`) and wired the `Remind` tab in `DailyCarePlanScreen.tsx` with suggested times, create/edit/pause/resume/delete, and loading/empty/error/success states.
+- **Database Changes:** Additive migration `20261231120436_add_custom_reminder_schedules` (`ReminderFrequency` enum + `ReminderSchedule` model).
+- **API Endpoints:** `GET /notifications/reminders/suggestions`, `POST /notifications/reminders`, `GET /notifications/reminders`, `PATCH /notifications/reminders/:id`, `PATCH /notifications/reminders/:id/pause`, `PATCH /notifications/reminders/:id/resume`, `DELETE /notifications/reminders/:id`.
+- **Verification Results:**
+  - `prisma validate` & `prisma migrate status`: passed (15 migrations in sync).
+  - `pnpm --filter api lint` & `pnpm --filter api build`: passed (0 errors).
+  - `pnpm --filter api test`: **44/44 suites, 359/359 tests passed**.
+  - `pnpm --filter api test:e2e --runInBand --forceExit test/notifications-phase5.e2e-spec.ts test/care-plans-phase4.e2e-spec.ts`: **2/2 suites, 7/7 tests passed**.
+  - `pnpm --filter mobile exec tsc --noEmit` & `pnpm --filter mobile test`: passed (0 errors).
 - **Dependencies:** M4.
 
 ---

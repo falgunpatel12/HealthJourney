@@ -359,4 +359,73 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
     );
     expect(cancelled).toBe(1);
   });
+
+  it('supports custom reminder schedules CRUD, pause/resume, suggestions, and ownership isolation', async () => {
+    const createRes = await request(app.getHttpServer())
+      .post('/notifications/reminders')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        title: 'Afternoon Water Break',
+        category: 'HYDRATION',
+        frequency: 'WEEKLY',
+        reminderTime: '15:30',
+        daysOfWeek: [1, 3, 5],
+      })
+      .expect(201);
+    const scheduleId = (createRes.body as { id: string }).id;
+
+    // Invalid weekly without daysOfWeek rejected
+    await request(app.getHttpServer())
+      .post('/notifications/reminders')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        title: 'Bad Weekly',
+        frequency: 'WEEKLY',
+        reminderTime: '10:00',
+        daysOfWeek: [],
+      })
+      .expect(400);
+
+    const listRes = await request(app.getHttpServer())
+      .get('/notifications/reminders')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((listRes.body as Array<{ id: string }>).some((s) => s.id === scheduleId)).toBe(true);
+
+    const sugRes = await request(app.getHttpServer())
+      .get('/notifications/reminders/suggestions')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect(Array.isArray((sugRes.body as { suggestions: unknown[] }).suggestions)).toBe(true);
+
+    // User B cannot pause, update, or delete User A's reminder
+    await request(app.getHttpServer())
+      .patch(`/notifications/reminders/${scheduleId}/pause`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(404);
+
+    const pauseRes = await request(app.getHttpServer())
+      .patch(`/notifications/reminders/${scheduleId}/pause`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((pauseRes.body as { isPaused: boolean }).isPaused).toBe(true);
+
+    const resumeRes = await request(app.getHttpServer())
+      .patch(`/notifications/reminders/${scheduleId}/resume`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((resumeRes.body as { isPaused: boolean }).isPaused).toBe(false);
+
+    const patchRes = await request(app.getHttpServer())
+      .patch(`/notifications/reminders/${scheduleId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ reminderTime: '16:00' })
+      .expect(200);
+    expect((patchRes.body as { reminderTime: string }).reminderTime).toBe('16:00');
+
+    await request(app.getHttpServer())
+      .delete(`/notifications/reminders/${scheduleId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+  });
 });
