@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AiCarePlanGeneratorService } from './ai-care-plan-generator.service';
 import { CarePlanRecommendationsService } from './care-plan-recommendations.service';
+import { CarePlanScheduleService } from './care-plan-schedule.service';
 import { CarePlansController } from './care-plans.controller';
 import { CarePlansService } from './care-plans.service';
 
@@ -20,6 +21,13 @@ describe('CarePlansController', () => {
     generateRecommendations: jest.fn(),
     listRecommendations: jest.fn(),
   };
+  const scheduleServiceMock = {
+    listActivities: jest.fn(),
+    getTodayActivities: jest.fn(),
+    getSchedule: jest.fn(),
+    completeActivity: jest.fn(),
+    skipActivity: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -32,6 +40,7 @@ describe('CarePlansController', () => {
           provide: CarePlanRecommendationsService,
           useValue: recommendationsMock,
         },
+        { provide: CarePlanScheduleService, useValue: scheduleServiceMock },
       ],
     }).compile();
 

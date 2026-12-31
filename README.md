@@ -16,6 +16,7 @@ Wellness and hair-health programs often fail when users receive static plans wit
 - **Phase 1 (AI Care Coach 2.0):** Persistent PostgreSQL conversations, bounded multi-turn memory, `CareContextBuilder`, and pre/post-LLM healthcare safety gates.
 - **Phase 2 (Knowledge Base & Intelligent Retrieval):** `pgvector`-backed curated wellness knowledge base, heading-aware chunking & idempotent ingestion, hybrid vector + keyword ranking, traceable source citations, and an Admin Knowledge Management Dashboard.
 - **Phase 3 (Advanced AI Safety & Reliability):** Normalized & multi-turn pre-LLM red-flag detection (including Hinglish), prompt-leak & hedged-advice output validation, inline citation grounding verification, bounded LLM wall-clock deadlines, legacy `/assistant/ask` alignment, mobile urgent-warning vs. technical-failure UX, and adversarial red-team testing.
+- **Phase 4 (Personalized Care Plans & Scheduling — M1–M5):** Additive `CarePlanActivity` & `CarePlanRecommendation` models, AI personalized care plan generation (`POST /care-plans/generate`, `/regenerate`), assessment-based educational recommendations (`/care-plans/recommendations`), and `Asia/Kolkata` daily activity scheduling (`/activities`, `/activities/today`, `/schedule`, `/complete`, `/skip`).
 
 ---
 
@@ -104,7 +105,8 @@ flowchart LR
 - **[API Documentation](docs/API_DOCUMENTATION.md)** — All endpoints, DTO validation rules, payloads, status codes, and rate limits.
 - **[Deployment Guide](docs/DEPLOYMENT.md)** — Render, Vercel, Expo exports, `pgvector` migrations, and seed instructions.
 - **[Production Readiness Review](docs/PRODUCTION_READINESS.md)** — Security audit matrix, verified controls, and unverified live targets.
-- **[Phase 1 Progress Tracker](PHASE_1_PROGRESS.md)**, **[Phase 2 Progress Tracker](PHASE_2_PROGRESS.md)** & **[Phase 3 Progress Tracker](PHASE_3_PROGRESS.md)** — Complete milestone logs and handover roadmap.
+- **[Phase 1 Progress Tracker](PHASE_1_PROGRESS.md)**, **[Phase 2 Progress Tracker](PHASE_2_PROGRESS.md)**, **[Phase 3 Progress Tracker](PHASE_3_PROGRESS.md)** & **[Phase 4 Progress Tracker](PHASE_4_PROGRESS.md)** — Complete milestone logs and handover roadmap.
+- **[Phase 4 Care Plan Architecture](PHASE_4_ARCHITECTURE.md)** — CarePlanActivity/Recommendation models, AI plan generation, and scheduling design.
 - **[Phase 3 Safety Audit](PHASE_3_SAFETY_AUDIT.md)**, **[Phase 3 Security Report](PHASE_3_SECURITY_REPORT.md)** & **[Clinical Review Checklist](CLINICAL_REVIEW_CHECKLIST.md)** — Adversarial red-team verification and pending clinical governance sign-off.
 
 ---

@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AssistantModule } from '../assistant/assistant.module';
 import { AiCarePlanGeneratorService } from './ai-care-plan-generator.service';
 import { CarePlanRecommendationsService } from './care-plan-recommendations.service';
+import { CarePlanScheduleService } from './care-plan-schedule.service';
 import { CarePlansController } from './care-plans.controller';
 import { CarePlansService } from './care-plans.service';
 
@@ -13,6 +14,7 @@ import { CarePlansService } from './care-plans.service';
     CarePlansService,
     AiCarePlanGeneratorService,
     CarePlanRecommendationsService,
+    CarePlanScheduleService,
   ],
 })
 export class CarePlansModule {}
