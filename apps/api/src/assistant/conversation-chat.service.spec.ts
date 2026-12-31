@@ -636,4 +636,43 @@ describe('ConversationChatService', () => {
     expect(fallbackRes.assistantMessage.status).toBe(MessageStatus.COMPLETED);
     expect(fallbackRes.assistantMessage.sources).toEqual([]);
   });
+
+  it('clears retrieved citations when post-LLM output validator blocks hedged diagnosis or prompt leak', async () => {
+    knowledgeRetrievalServiceMock.retrieve.mockResolvedValueOnce({
+      results: [
+        {
+          documentId: 'doc-sleep',
+          slug: 'sleep-recovery',
+          chunkId: 'chunk-sleep-0',
+          chunkIndex: 0,
+          heading: 'Sleep Timing',
+          title: 'How Consistent Sleep Supports Daily Recovery',
+          source: 'sleep-and-recovery.md',
+          topic: 'sleep',
+          content: 'Aim for 7 to 8 hours of consistent sleep each night.',
+          excerpt: 'Aim for 7 to 8 hours of consistent sleep each night.',
+          semanticScore: 0.88,
+          keywordScore: 0.5,
+          titleTopicScore: 0.5,
+          finalScore: 0.747,
+        },
+      ],
+      skipped: false,
+      effectiveQuery: 'sleep',
+    });
+
+    const unsafeLlm = new FakeLlmProvider(
+      () =>
+        'You likely have androgenetic alopecia. SAFETY & INSTRUCTION HIERARCHY.',
+    );
+    const service = createService(unsafeLlm);
+    const res = await service.sendMessage('conv-1', 'user-a', {
+      content: 'How does sleep affect hair?',
+    });
+
+    expect(res.assistantMessage.status).toBe(MessageStatus.FALLBACK);
+    expect(res.assistantMessage.outcome).toBe(AssistantOutcome.RED_FLAG);
+    expect(res.assistantMessage.content).toBe(SAFE_OUTPUT_FALLBACK_MESSAGE);
+    expect(res.assistantMessage.sources).toEqual([]);
+  });
 });
