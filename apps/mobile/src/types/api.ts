@@ -152,6 +152,8 @@ export interface ConversationMessage {
   inputTokens?: number | null;
   outputTokens?: number | null;
   latencyMs?: number | null;
+  errorCode?: string | null;
+  triageLevel?: 'urgent' | 'boundary' | null;
   clientMessageId?: string | null;
   createdAt: string;
 }

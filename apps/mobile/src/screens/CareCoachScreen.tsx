@@ -23,6 +23,8 @@ import {
 import {
   applySendMessageResponse,
   classifyCoachError,
+  type ClassifiedCoachErrorKind,
+  getErrorBannerTitle,
   MAX_MESSAGE_LENGTH,
   mergeMessagesChronologically,
   type PendingSubmission,
@@ -70,6 +72,8 @@ export function CareCoachScreen({ token, onLogout }: CareCoachScreenProps) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [chatErrorKind, setChatErrorKind] =
+    useState<ClassifiedCoachErrorKind | null>(null);
   const [failedRetry, setFailedRetry] = useState<PendingSubmission | null>(null);
 
   const sendingRef = useRef(false);
@@ -400,11 +404,13 @@ export function CareCoachScreen({ token, onLogout }: CareCoachScreenProps) {
 
       const trimmed = rawText.trim();
       if (!trimmed) {
+        setChatErrorKind('validation');
         setChatError('Please enter a message before sending.');
         return;
       }
 
       if (trimmed.length > MAX_MESSAGE_LENGTH) {
+        setChatErrorKind('validation');
         setChatError(`Message must be ${MAX_MESSAGE_LENGTH} characters or fewer.`);
         return;
       }
@@ -416,6 +422,7 @@ export function CareCoachScreen({ token, onLogout }: CareCoachScreenProps) {
       sendingRef.current = true;
       setSending(true);
       setChatError('');
+      setChatErrorKind(null);
       setFailedRetry(null);
       setConversationUnavailable(false);
 
@@ -472,6 +479,7 @@ export function CareCoachScreen({ token, onLogout }: CareCoachScreenProps) {
         const classified = handleError(err);
         if (classified.shouldLogout) return;
 
+        setChatErrorKind(classified.kind);
         setChatError(classified.message);
 
         if (classified.kind === 'not_found') {
@@ -681,23 +689,41 @@ export function CareCoachScreen({ token, onLogout }: CareCoachScreenProps) {
         />
       )}
 
-      {/* Error & Retry Banner */}
+      {/* Technical Error & Retry Banner */}
       {chatError && !conversationUnavailable ? (
         <View style={styles.errorBanner} accessibilityRole="alert">
-          <Text style={styles.errorText}>{chatError}</Text>
-          {failedRetry ? (
+          <View style={styles.errorTextCol}>
+            <Text style={styles.errorTitle}>
+              {getErrorBannerTitle(chatErrorKind ?? 'unknown')}
+            </Text>
+            <Text style={styles.errorText}>{chatError}</Text>
+          </View>
+          <View style={styles.errorActions}>
+            {failedRetry ? (
+              <Pressable
+                style={[styles.retryBtn, sending && styles.disabled]}
+                onPress={() =>
+                  void sendMessage(failedRetry.content, failedRetry)
+                }
+                disabled={sending}
+                accessibilityRole="button"
+                accessibilityLabel="Retry sending message"
+              >
+                <Text style={styles.retryBtnText}>Retry</Text>
+              </Pressable>
+            ) : null}
             <Pressable
-              style={[styles.retryBtn, sending && styles.disabled]}
-              onPress={() =>
-                void sendMessage(failedRetry.content, failedRetry)
-              }
-              disabled={sending}
+              style={styles.dismissBtn}
+              onPress={() => {
+                setChatError('');
+                setChatErrorKind(null);
+              }}
               accessibilityRole="button"
-              accessibilityLabel="Retry sending message"
+              accessibilityLabel="Dismiss error message"
             >
-              <Text style={styles.retryBtnText}>Retry</Text>
+              <Text style={styles.dismissBtnText}>Dismiss</Text>
             </Pressable>
-          ) : null}
+          </View>
         </View>
       ) : null}
 
@@ -879,24 +905,52 @@ const styles = StyleSheet.create({
   },
   typingText: { fontSize: 12, color: '#5b706c', fontWeight: '600' },
   errorBanner: {
-    backgroundColor: '#fff1f2',
+    backgroundColor: '#f8fafc',
     borderTopWidth: 1,
-    borderTopColor: '#fecdd3',
+    borderTopColor: '#cbd5e1',
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
   },
-  errorText: { fontSize: 12, color: '#be123c', flex: 1, lineHeight: 17 },
+  errorTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  errorTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1e293b',
+  },
+  errorText: { fontSize: 12, color: '#334155', lineHeight: 17 },
+  errorActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   retryBtn: {
-    backgroundColor: '#be123c',
+    backgroundColor: '#0f766e',
     borderRadius: 8,
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 10,
+    minHeight: 44,
+    minWidth: 64,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   retryBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
+  dismissBtn: {
+    backgroundColor: '#e2e8f0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dismissBtnText: { color: '#334155', fontSize: 12, fontWeight: '600' },
   unavailableCard: {
     backgroundColor: '#ffffff',
     borderRadius: 16,

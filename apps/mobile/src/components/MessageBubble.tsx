@@ -1,5 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { formatMessageTimestamp } from '../services/care-coach-helpers';
+import {
+  classifyAssistantMessagePresentation,
+  formatMessageTimestamp,
+} from '../services/care-coach-helpers';
 import type { ConversationMessage } from '../types/api';
 
 interface MessageBubbleProps {
@@ -8,10 +11,7 @@ interface MessageBubbleProps {
 
 export function MessageBubble({ message }: MessageBubbleProps) {
   const isUser = message.role === 'USER';
-  const isRedFlag = message.outcome === 'RED_FLAG';
   const isFailed = message.status === 'FAILED';
-  const isFallback = message.status === 'FALLBACK';
-  const isOffline = !isUser && message.provider === 'fake';
   const timestamp = formatMessageTimestamp(message.createdAt);
 
   if (isUser) {
@@ -40,39 +40,70 @@ export function MessageBubble({ message }: MessageBubbleProps) {
     );
   }
 
+  const presentation = classifyAssistantMessagePresentation(message);
+
   return (
     <View
       style={styles.assistantRow}
-      accessibilityLabel={`Care Coach said: ${message.content}`}
+      accessibilityRole={presentation.isAlert ? 'alert' : undefined}
+      accessibilityLabel={presentation.accessibilitySummary}
     >
       <View
         style={[
           styles.assistantBubble,
-          isRedFlag && styles.assistantBubbleSafety,
-          isFailed && styles.assistantBubbleFailed,
-          isFallback && !isRedFlag && styles.assistantBubbleFallback,
+          presentation.tier === 'urgent' && styles.assistantBubbleUrgent,
+          presentation.tier === 'boundary' && styles.assistantBubbleBoundary,
+          presentation.tier === 'failed' && styles.assistantBubbleFailed,
+          presentation.tier === 'fallback' && styles.assistantBubbleFallback,
         ]}
       >
         <View style={styles.headerRow}>
           <Text style={styles.senderLabel}>AI Care Coach</Text>
-          {isRedFlag ? (
-            <View style={styles.safetyBadge}>
-              <Text style={styles.safetyBadgeText}>Safety Guidance</Text>
+          {presentation.tier === 'urgent' ? (
+            <View style={styles.urgentBadge}>
+              <Text style={styles.urgentBadgeText}>
+                {presentation.badgeLabel}
+              </Text>
             </View>
-          ) : isFailed ? (
+          ) : presentation.tier === 'boundary' ? (
+            <View style={styles.boundaryBadge}>
+              <Text style={styles.boundaryBadgeText}>
+                {presentation.badgeLabel}
+              </Text>
+            </View>
+          ) : presentation.tier === 'failed' ? (
             <View style={styles.failedBadge}>
-              <Text style={styles.failedBadgeText}>Unavailable</Text>
+              <Text style={styles.failedBadgeText}>
+                {presentation.badgeLabel}
+              </Text>
             </View>
-          ) : isFallback ? (
+          ) : presentation.tier === 'fallback' ? (
             <View style={styles.fallbackBadge}>
-              <Text style={styles.fallbackBadgeText}>Safe Fallback</Text>
+              <Text style={styles.fallbackBadgeText}>
+                {presentation.badgeLabel}
+              </Text>
             </View>
-          ) : isOffline ? (
+          ) : presentation.tier === 'offline' ? (
             <View style={styles.offlineBadge}>
-              <Text style={styles.offlineBadgeText}>Offline Mode</Text>
+              <Text style={styles.offlineBadgeText}>
+                {presentation.badgeLabel}
+              </Text>
             </View>
           ) : null}
         </View>
+
+        {presentation.calloutTitle ? (
+          <Text
+            style={[
+              styles.calloutTitle,
+              presentation.tier === 'urgent' && styles.calloutTitleUrgent,
+              presentation.tier === 'boundary' && styles.calloutTitleBoundary,
+              presentation.tier === 'failed' && styles.calloutTitleFailed,
+            ]}
+          >
+            {presentation.calloutTitle}
+          </Text>
+        ) : null}
 
         <Text style={styles.assistantText}>{message.content}</Text>
 
@@ -157,13 +188,23 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     maxWidth: '100%',
   },
-  assistantBubbleSafety: {
-    backgroundColor: '#fff1f2',
-    borderColor: '#fecdd3',
-  },
-  assistantBubbleFailed: {
+  assistantBubbleUrgent: {
     backgroundColor: '#fff1f2',
     borderColor: '#fda4af',
+    borderLeftWidth: 4,
+    borderLeftColor: '#be123c',
+  },
+  assistantBubbleBoundary: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a',
+    borderLeftWidth: 4,
+    borderLeftColor: '#b45309',
+  },
+  assistantBubbleFailed: {
+    backgroundColor: '#f8fafc',
+    borderColor: '#cbd5e1',
+    borderLeftWidth: 4,
+    borderLeftColor: '#475569',
   },
   assistantBubbleFallback: {
     backgroundColor: '#fffbeb',
@@ -171,6 +212,7 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -181,19 +223,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0f766e',
   },
-  safetyBadge: {
+  urgentBadge: {
     backgroundColor: '#ffe4e6',
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  safetyBadgeText: {
+  urgentBadgeText: {
     fontSize: 10,
     fontWeight: '700',
     color: '#9f1239',
   },
+  boundaryBadge: {
+    backgroundColor: '#fef3c7',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  boundaryBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#92400e',
+  },
   failedBadge: {
-    backgroundColor: '#ffe4e6',
+    backgroundColor: '#e2e8f0',
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -201,7 +254,7 @@ const styles = StyleSheet.create({
   failedBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#be123c',
+    color: '#334155',
   },
   fallbackBadge: {
     backgroundColor: '#fef3c7',
@@ -224,6 +277,20 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     color: '#0f766e',
+  },
+  calloutTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  calloutTitleUrgent: {
+    color: '#9f1239',
+  },
+  calloutTitleBoundary: {
+    color: '#92400e',
+  },
+  calloutTitleFailed: {
+    color: '#334155',
   },
   assistantText: {
     color: '#102a27',

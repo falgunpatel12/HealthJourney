@@ -296,3 +296,125 @@ export function validateConversationTitle(raw: string): string | null {
   }
   return null;
 }
+
+export type AssistantPresentationTier =
+  | 'urgent'
+  | 'boundary'
+  | 'failed'
+  | 'fallback'
+  | 'offline'
+  | 'standard';
+
+export interface AssistantMessagePresentation {
+  tier: AssistantPresentationTier;
+  badgeLabel: string;
+  calloutTitle?: string;
+  isAlert: boolean;
+  accessibilitySummary: string;
+}
+
+const URGENT_ERROR_CODES = new Set([
+  'self_harm',
+  'medical_emergency',
+  'severe_allergic_reaction',
+  'overdose_or_poisoning',
+]);
+
+const URGENT_CONTENT_CUE =
+  /\b(tele-manas|14416|1-800-891-4416|findahelpline\.com|call 112|emergency services immediately|nearest emergency department|poison control)\b/i;
+
+/**
+ * Classifies an assistant message for visual and screen-reader presentation,
+ * separating urgent emergency/crisis warnings from routine care boundaries and technical failures.
+ * Supports both new triageLevel/errorCode metadata and older persisted payloads.
+ */
+export function classifyAssistantMessagePresentation(
+  message: ConversationMessage,
+): AssistantMessagePresentation {
+  if (
+    message.status === 'FAILED' ||
+    message.outcome === 'PROVIDER_FALLBACK'
+  ) {
+    return {
+      tier: 'failed',
+      badgeLabel: 'Service Unavailable',
+      calloutTitle: 'Temporary technical issue',
+      isAlert: false,
+      accessibilitySummary: `AI Care Coach service unavailable: ${message.content}`,
+    };
+  }
+
+  if (message.outcome === 'RED_FLAG') {
+    const isUrgent =
+      message.triageLevel === 'urgent' ||
+      (typeof message.errorCode === 'string' &&
+        URGENT_ERROR_CODES.has(message.errorCode)) ||
+      (message.status !== 'FALLBACK' && URGENT_CONTENT_CUE.test(message.content));
+
+    if (isUrgent) {
+      return {
+        tier: 'urgent',
+        badgeLabel: 'Urgent Safety',
+        calloutTitle: 'Immediate support recommended',
+        isAlert: true,
+        accessibilitySummary: `Urgent safety guidance from AI Care Coach: ${message.content}`,
+      };
+    }
+
+    return {
+      tier: 'boundary',
+      badgeLabel: 'Care Boundary',
+      calloutTitle: 'General wellness guidance only',
+      isAlert: false,
+      accessibilitySummary: `Care boundary notice from AI Care Coach: ${message.content}`,
+    };
+  }
+
+  if (message.status === 'FALLBACK') {
+    return {
+      tier: 'fallback',
+      badgeLabel: 'Safe Fallback',
+      isAlert: false,
+      accessibilitySummary: `Safe fallback response from AI Care Coach: ${message.content}`,
+    };
+  }
+
+  if (message.provider === 'fake') {
+    return {
+      tier: 'offline',
+      badgeLabel: 'Offline Mode',
+      isAlert: false,
+      accessibilitySummary: `Care Coach offline response: ${message.content}`,
+    };
+  }
+
+  return {
+    tier: 'standard',
+    badgeLabel: '',
+    isAlert: false,
+    accessibilitySummary: `Care Coach said: ${message.content}`,
+  };
+}
+
+export function getErrorBannerTitle(kind: ClassifiedCoachErrorKind): string {
+  switch (kind) {
+    case 'network':
+      return 'Connection issue';
+    case 'timeout':
+      return 'Request timed out';
+    case 'unavailable':
+      return 'Service temporarily unavailable';
+    case 'rate_limit':
+      return 'Too many requests';
+    case 'conflict':
+      return 'Duplicate or in-flight request';
+    case 'validation':
+      return 'Message could not be sent';
+    case 'not_found':
+      return 'Conversation unavailable';
+    case 'unauthorized':
+      return 'Session expired';
+    default:
+      return 'Unable to send message';
+  }
+}

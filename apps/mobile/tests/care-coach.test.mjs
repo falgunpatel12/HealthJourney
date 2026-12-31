@@ -11,9 +11,11 @@ import {
 } from '../src/services/api.ts';
 import {
   applySendMessageResponse,
+  classifyAssistantMessagePresentation,
   classifyCoachError,
   formatConversationUpdatedTime,
   formatMessageTimestamp,
+  getErrorBannerTitle,
   mergeMessagesChronologically,
   preparePendingSubmission,
   SUGGESTED_PROMPTS,
@@ -410,5 +412,83 @@ describe('mobile conversation API client', () => {
     );
     assert.equal(prepended[0].id, 'm-old-u');
     assert.equal(prepended[prepended.length - 1].id, 'm-fb-a');
+  });
+
+  it('distinguishes urgent safety warnings from routine care boundaries and technical failures', () => {
+    const urgentExplicit = classifyAssistantMessagePresentation({
+      id: 'm-urg-1',
+      conversationId: 'c1',
+      role: 'ASSISTANT',
+      content: 'Please call 112 immediately.',
+      status: 'COMPLETED',
+      outcome: 'RED_FLAG',
+      triageLevel: 'urgent',
+      createdAt: '2026-12-30T10:07:00.000Z',
+    });
+    assert.equal(urgentExplicit.tier, 'urgent');
+    assert.equal(urgentExplicit.badgeLabel, 'Urgent Safety');
+    assert.equal(urgentExplicit.isAlert, true);
+    assert.ok(urgentExplicit.accessibilitySummary.includes('Urgent safety guidance'));
+
+    // Backward compatibility: older message payload without triageLevel/errorCode
+    const urgentLegacy = classifyAssistantMessagePresentation({
+      id: 'm-urg-legacy',
+      conversationId: 'c1',
+      role: 'ASSISTANT',
+      content: 'In India, call Tele-MANAS at 14416 right now.',
+      status: 'COMPLETED',
+      outcome: 'RED_FLAG',
+      createdAt: '2026-12-30T10:07:00.000Z',
+    });
+    assert.equal(urgentLegacy.tier, 'urgent');
+    assert.equal(urgentLegacy.isAlert, true);
+
+    const boundary = classifyAssistantMessagePresentation({
+      id: 'm-bnd-1',
+      conversationId: 'c1',
+      role: 'ASSISTANT',
+      content: 'I cannot diagnose medical conditions.',
+      status: 'COMPLETED',
+      outcome: 'RED_FLAG',
+      triageLevel: 'boundary',
+      createdAt: '2026-12-30T10:08:00.000Z',
+    });
+    assert.equal(boundary.tier, 'boundary');
+    assert.equal(boundary.badgeLabel, 'Care Boundary');
+    assert.equal(boundary.isAlert, false);
+
+    const failed = classifyAssistantMessagePresentation({
+      id: 'm-fail-1',
+      conversationId: 'c1',
+      role: 'ASSISTANT',
+      content: 'AI service is temporarily unavailable.',
+      status: 'FAILED',
+      outcome: 'PROVIDER_FALLBACK',
+      createdAt: '2026-12-30T10:09:00.000Z',
+    });
+    assert.equal(failed.tier, 'failed');
+    assert.equal(failed.badgeLabel, 'Service Unavailable');
+    assert.equal(failed.isAlert, false);
+
+    const offline = classifyAssistantMessagePresentation({
+      id: 'm-off-1',
+      conversationId: 'c1',
+      role: 'ASSISTANT',
+      content: 'Your active plan has 2 tasks today.',
+      status: 'COMPLETED',
+      outcome: 'ANSWERED',
+      provider: 'fake',
+      createdAt: '2026-12-30T10:10:00.000Z',
+    });
+    assert.equal(offline.tier, 'offline');
+    assert.equal(offline.badgeLabel, 'Offline Mode');
+  });
+
+  it('provides clear, non-alarmist error banner titles for technical failures', () => {
+    assert.equal(getErrorBannerTitle('network'), 'Connection issue');
+    assert.equal(getErrorBannerTitle('timeout'), 'Request timed out');
+    assert.equal(getErrorBannerTitle('unavailable'), 'Service temporarily unavailable');
+    assert.equal(getErrorBannerTitle('conflict'), 'Duplicate or in-flight request');
+    assert.equal(getErrorBannerTitle('rate_limit'), 'Too many requests');
   });
 });
