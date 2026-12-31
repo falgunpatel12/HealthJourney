@@ -1,0 +1,264 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+
+describe('Phase 5 Notifications Foundation (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let userAToken = '';
+  let userBToken = '';
+  let userAId = '';
+  let userBId = '';
+
+  const runId = Date.now();
+  const userAEmail = `phase5-a-${runId}@example.com`;
+  const userBEmail = `phase5-b-${runId}@example.com`;
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+
+    prisma = app.get(PrismaService);
+
+    const regA = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        name: 'Phase5 User A',
+        email: userAEmail,
+        password: 'Password123!',
+      })
+      .expect(201);
+
+    const loginA = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: userAEmail, password: 'Password123!' })
+      .expect(201);
+    const bodyA = loginA.body as {
+      accessToken: string;
+      user?: { id: string };
+    };
+    userAToken = bodyA.accessToken;
+    userAId =
+      bodyA.user?.id ??
+      (regA.body as { id?: string; user?: { id: string } }).user?.id ??
+      (regA.body as { id?: string }).id ??
+      '';
+
+    const regB = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        name: 'Phase5 User B',
+        email: userBEmail,
+        password: 'Password123!',
+      })
+      .expect(201);
+
+    const loginB = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: userBEmail, password: 'Password123!' })
+      .expect(201);
+    const bodyB = loginB.body as {
+      accessToken: string;
+      user?: { id: string };
+    };
+    userBToken = bodyB.accessToken;
+    userBId =
+      bodyB.user?.id ??
+      (regB.body as { id?: string; user?: { id: string } }).user?.id ??
+      (regB.body as { id?: string }).id ??
+      '';
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      await prisma.user.deleteMany({
+        where: { id: { in: [userAId, userBId].filter(Boolean) } },
+      });
+    }
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('rejects unauthenticated requests with 401', async () => {
+    await request(app.getHttpServer()).get('/notifications').expect(401);
+    await request(app.getHttpServer())
+      .get('/notifications/preferences')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/notifications/devices')
+      .send({ token: 'ExponentPushToken[unauth]', platform: 'IOS' })
+      .expect(401);
+  });
+
+  it('registers, deduplicates, enforces ownership on, and deactivates device tokens', async () => {
+    const pushToken = `ExponentPushToken[phase5-${runId}]`;
+
+    // Invalid payload rejected
+    await request(app.getHttpServer())
+      .post('/notifications/devices')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ token: '', platform: 'INVALID_OS' })
+      .expect(400);
+
+    // Register for User A
+    const regRes = await request(app.getHttpServer())
+      .post('/notifications/devices')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        token: pushToken,
+        platform: 'ANDROID',
+        deviceName: 'Pixel Test',
+      })
+      .expect(201);
+    const deviceId = (regRes.body as { id: string; isActive: boolean }).id;
+    expect((regRes.body as { isActive: boolean }).isActive).toBe(true);
+
+    // Duplicate registration by same user updates cleanly without 409/500
+    const dupRes = await request(app.getHttpServer())
+      .post('/notifications/devices')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        token: pushToken,
+        platform: 'ANDROID',
+        deviceName: 'Pixel Updated',
+      })
+      .expect(201);
+    expect((dupRes.body as { id: string }).id).toBe(deviceId);
+    expect((dupRes.body as { deviceName: string }).deviceName).toBe(
+      'Pixel Updated',
+    );
+
+    // User B cannot deactivate User A's device token
+    await request(app.getHttpServer())
+      .delete(`/notifications/devices/${deviceId}`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(404);
+
+    // User A deactivates their own device token
+    const delRes = await request(app.getHttpServer())
+      .delete(`/notifications/devices/${deviceId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((delRes.body as { isActive: boolean }).isActive).toBe(false);
+  });
+
+  it('initializes default preferences, validates updates, and paginates notification history without exposing internal errors', async () => {
+    // Auto-init defaults
+    const prefRes = await request(app.getHttpServer())
+      .get('/notifications/preferences')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((prefRes.body as { pushEnabled: boolean }).pushEnabled).toBe(true);
+    expect((prefRes.body as { timezone: string }).timezone).toBe(
+      'Asia/Kolkata',
+    );
+
+    // Invalid quietHours / timezone rejected
+    await request(app.getHttpServer())
+      .patch('/notifications/preferences')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ quietHoursStart: '25:99' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch('/notifications/preferences')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ timezone: 'Not/A_Real_Zone' })
+      .expect(400);
+
+    // Valid update
+    const updatedPref = await request(app.getHttpServer())
+      .patch('/notifications/preferences')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        activityReminders: false,
+        quietHoursStart: '22:30',
+        quietHoursEnd: '06:30',
+        timezone: 'Asia/Kolkata',
+      })
+      .expect(200);
+    expect(
+      (updatedPref.body as { activityReminders: boolean }).activityReminders,
+    ).toBe(false);
+
+    // Seed 3 notifications for User A (1 with internal lastError) & 1 for User B
+    await prisma.notification.createMany({
+      data: [
+        {
+          userId: userAId,
+          type: 'ACTIVITY_REMINDER',
+          title: 'Morning activity reminder',
+          body: 'Time for your scheduled wellness activity.',
+          idempotencyKey: `e2e-p5-a-1-${runId}`,
+          lastError: 'INTERNAL_SECRET_DIAGNOSTIC',
+        },
+        {
+          userId: userAId,
+          type: 'STREAK_MILESTONE',
+          title: '3-day streak reached',
+          body: 'Keep up your daily consistency!',
+          idempotencyKey: `e2e-p5-a-2-${runId}`,
+          readAt: new Date(),
+        },
+        {
+          userId: userAId,
+          type: 'WEEKLY_SUMMARY',
+          title: 'Weekly summary ready',
+          body: 'View your 7-day wellness progress.',
+          idempotencyKey: `e2e-p5-a-3-${runId}`,
+        },
+        {
+          userId: userBId,
+          type: 'ACTIVITY_REMINDER',
+          title: 'User B private reminder',
+          body: 'Should never appear for User A',
+          idempotencyKey: `e2e-p5-b-1-${runId}`,
+        },
+      ],
+    });
+
+    const page1 = await request(app.getHttpServer())
+      .get('/notifications?page=1&limit=2')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+
+    const body1 = page1.body as {
+      data: Array<Record<string, unknown>>;
+      unreadCount: number;
+      meta: { page: number; limit: number; total: number; totalPages: number };
+    };
+    expect(body1.data).toHaveLength(2);
+    expect(body1.unreadCount).toBe(2);
+    expect(body1.meta).toEqual({
+      page: 1,
+      limit: 2,
+      total: 3,
+      totalPages: 2,
+    });
+    for (const item of body1.data) {
+      expect(item.lastError).toBeUndefined();
+      expect(item.idempotencyKey).toBeUndefined();
+      expect(String(item.title)).not.toContain('User B');
+    }
+
+    const unreadRes = await request(app.getHttpServer())
+      .get('/notifications?unreadOnly=true')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((unreadRes.body as { data: unknown[] }).data).toHaveLength(2);
+  });
+});

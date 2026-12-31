@@ -14,6 +14,7 @@ import { CarePlansModule } from './care-plans/care-plans.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { AssistantModule } from './assistant/assistant.module';
 import { KnowledgeManagementModule } from './knowledge-management/knowledge-management.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { validateEnv } from './common/config/env.validation';
 
 @Module({
@@ -38,6 +39,7 @@ import { validateEnv } from './common/config/env.validation';
     AnalyticsModule,
     AssistantModule,
     KnowledgeManagementModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -104,6 +104,36 @@ enum KnowledgeStatus {
   ARCHIVED
 }
 
+enum NotificationType {
+  ACTIVITY_REMINDER
+  MISSED_ACTIVITY_NUDGE
+  ADAPTIVE_SUGGESTION
+  STREAK_MILESTONE
+  WEEKLY_SUMMARY
+  COACH_FOLLOWUP
+  SYSTEM_ANNOUNCEMENT
+}
+
+enum NotificationChannel {
+  IN_APP
+  PUSH
+  BOTH
+}
+
+enum NotificationStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  CANCELLED
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
+  WEB
+}
+
 model User {
   id                  String               @id @default(uuid())
   name                String
@@ -116,6 +146,9 @@ model User {
   conversations           Conversation[]
   carePlanRecommendations CarePlanRecommendation[]
   carePlanAdjustments     CarePlanAdjustment[]
+  deviceTokens            DeviceToken[]
+  notificationPreference  NotificationPreference?
+  notifications           Notification[]
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 }
@@ -363,3 +396,66 @@ model KnowledgeChunk {
   @@unique([documentId, chunkIndex])
   @@index([documentId])
 }
+
+model DeviceToken {
+  id         String         @id @default(uuid())
+  userId     String
+  token      String         @unique
+  platform   DevicePlatform
+  deviceName String?
+  isActive   Boolean        @default(true)
+  lastSeenAt DateTime       @default(now())
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+}
+
+model NotificationPreference {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  pushEnabled         Boolean  @default(true)
+  inAppEnabled        Boolean  @default(true)
+  activityReminders   Boolean  @default(true)
+  adaptiveSuggestions Boolean  @default(true)
+  streakMilestones    Boolean  @default(true)
+  weeklySummaries     Boolean  @default(true)
+  coachFollowups      Boolean  @default(true)
+  quietHoursStart     String?
+  quietHoursEnd       String?
+  timezone            String   @default("Asia/Kolkata")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id             String              @id @default(uuid())
+  userId         String
+  type           NotificationType
+  channel        NotificationChannel @default(BOTH)
+  status         NotificationStatus  @default(PENDING)
+  title          String
+  body           String
+  deepLink       Json?
+  idempotencyKey String              @unique
+  scheduledFor   DateTime            @default(now())
+  sentAt         DateTime?
+  readAt         DateTime?
+  retryCount     Int                 @default(0)
+  maxRetries     Int                 @default(3)
+  nextRetryAt    DateTime?
+  lastError      String?
+  expoTicketId   String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([status, scheduledFor, nextRetryAt])
+}
+

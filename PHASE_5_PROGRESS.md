@@ -1,0 +1,134 @@
+# HealthJourney 2.0 — Phase 5: Notifications & Reminders Implementation Plan (M1–M9)
+
+**Date:** 2026-12-31  
+**Branch:** `main`  
+**Status:** M1–M2 Complete (2 / 9 milestones) — M3–M9 Planned
+
+---
+
+## M1: Architecture Audit and Notification Design ✅
+- **Objective:** Inspect existing backend, database, mobile, admin, and deployment infrastructure; design a Redis-free, privacy-first notification & reminder architecture.
+- **Backend Requirements:** Audit `app.module.ts`, `CarePlanActivity`, `date.util.ts`, `env.validation.ts`, and `render.yaml`.
+- **Mobile Requirements:** Audit `apps/mobile/package.json`, `app.json`, and `App.tsx` navigation state.
+- **Admin Requirements:** Audit `apps/admin/src/App.tsx` and existing analytics patterns.
+- **Database Changes:** None (audit only).
+- **API Endpoints:** None (audit only).
+- **Test Cases:** N/A (audit only).
+- **Acceptance Criteria:** `PHASE_5_ARCHITECTURE.md` and `PHASE_5_PROGRESS.md` created without modifying application code.
+- **Dependencies:** Phase 1–4 complete.
+
+---
+
+## M2: Notification Database Foundation ✅
+- **Objective:** Add persistent models for device tokens, user preferences, and notifications/deliveries.
+- **Backend Requirements:** Created `NotificationsModule` (`apps/api/src/notifications/notifications.module.ts`), `NotificationsController`, `NotificationsService`, `NotificationPreferencesService`, `DeviceTokenService`, and DTOs (`RegisterDeviceTokenDto`, `UpdateNotificationPreferencesDto`, `ListNotificationsQueryDto`), registered in `AppModule`.
+- **Mobile Requirements:** None.
+- **Admin Requirements:** None.
+- **Database Changes:** Additive Prisma migration `20261231113702_add_notifications_and_reminders_foundation` adding `NotificationType`, `NotificationChannel`, `NotificationStatus`, `DevicePlatform`, `DeviceToken`, `NotificationPreference`, and `Notification` with indexes and `@unique` `idempotencyKey`.
+- **API Endpoints:** `POST /notifications/devices`, `DELETE /notifications/devices/:id`, `GET /notifications/preferences`, `PATCH /notifications/preferences`, `GET /notifications`.
+- **Verification Results:**
+  - `prisma validate` & `prisma migrate status`: passed (13 migrations in sync).
+  - `pnpm --filter api lint` & `pnpm --filter api build`: passed (0 errors).
+  - `pnpm --filter api test`: **40/40 suites, 339/339 tests passed**.
+  - `pnpm --filter api test:e2e --runInBand test/notifications-phase5.e2e-spec.ts test/care-plans-phase4.e2e-spec.ts`: **2/2 suites, 4/4 tests passed**.
+- **Dependencies:** M1.
+
+---
+
+## M3: Push Notification Infrastructure
+- **Objective:** Implement device token registration, Expo Push API transport, delivery tracking, and retry/backoff worker.
+- **Backend Requirements:**
+  - Install `@nestjs/schedule`.
+  - Implement `PushTransport` interface (`ExpoPushTransport` using native `fetch` + `FakePushTransport` for tests/offline).
+  - Implement `DeviceTokensService` (`POST /notifications/devices`, `DELETE /notifications/devices/:id`).
+  - Implement `NotificationDispatcherService` with `@Cron` / `@Interval` worker, bounded batching, exponential backoff, and automatic deactivation of `DeviceNotRegistered` tokens.
+- **Mobile Requirements:** Install `expo-notifications`, `expo-device`, `expo-constants`; configure `app.json` notification plugin & permission prompt helper; register Expo push token on login and deactivate on logout.
+- **Admin Requirements:** None.
+- **Database Changes:** None (uses M2 models).
+- **API Endpoints:** `POST /notifications/devices`, `DELETE /notifications/devices/:id`.
+- **Test Cases:** Token registration/reassignment, `DeviceNotRegistered` deactivation, retry backoff, non-blocking batch dispatch, cross-user 404.
+- **Acceptance Criteria:** Push dispatch works end-to-end with `FakePushTransport` in unit/E2E tests and Expo Push API in live mode.
+- **Dependencies:** M2.
+
+---
+
+## M4: Care-Plan Activity Reminders
+- **Objective:** Schedule and dispatch reminders for upcoming `PENDING` `CarePlanActivity` items.
+- **Backend Requirements:**
+  - Implement `ReminderPlannerService` scanning active plans and creating idempotent `ACTIVITY_REMINDER` notifications ahead of `scheduledTime` (default morning/window lead time, e.g. 15 min prior).
+  - Cancel pending reminders automatically when an activity is `COMPLETED`, `SKIPPED`, or rescheduled.
+- **Mobile Requirements:** Handle incoming activity reminder push notifications and deep-link to `DailyCarePlanScreen` (`Today` tab).
+- **Admin Requirements:** None.
+- **Database Changes:** None (uses `idempotencyKey = activity:${id}:${dateKey}`).
+- **API Endpoints:** Hooks into `CarePlanScheduleService` (`complete`, `skip`, `reschedule`).
+- **Test Cases:** Reminder generation, duplicate prevention, auto-cancellation on completion/skip/reschedule, privacy-safe payload (no clinical details).
+- **Acceptance Criteria:** Every pending scheduled activity produces at most one active reminder per scheduled slot.
+- **Dependencies:** M3.
+
+---
+
+## M5: Smart Reminders and Scheduling
+- **Objective:** Support timezone-aware scheduling, DST-safe conversions, quiet hours, missed-activity nudges, streak milestones, and adaptive suggestion alerts.
+- **Backend Requirements:**
+  - Generalize timezone helper using `Intl.DateTimeFormat` for any valid IANA timezone (default `Asia/Kolkata`).
+  - Defer push delivery during user `quietHoursStart..quietHoursEnd`.
+  - Trigger `ADAPTIVE_SUGGESTION` notification when `CarePlanAdaptiveService` generates new adjustments, and `STREAK_MILESTONE` at milestones (3, 7, 14, 30 days).
+- **Mobile Requirements:** Deep-link routing for `adapt`, `progress`, and `coach` notifications.
+- **Admin Requirements:** None.
+- **Database Changes:** None.
+- **API Endpoints:** Internal scheduler & service hooks.
+- **Test Cases:** Timezone boundary tests (IST, UTC, US/Eastern DST), quiet-hours deferral, streak & adaptive notification deduplication.
+- **Acceptance Criteria:** Reminders respect user local timezones and quiet hours without duplicate firing.
+- **Dependencies:** M4.
+
+---
+
+## M6: Notification Preferences
+- **Objective:** Give users granular control over notification channels, categories, quiet hours, and timezone.
+- **Backend Requirements:** Implement `NotificationPreferencesService` (`GET /notifications/preferences`, `PATCH /notifications/preferences`) with IANA timezone and `HH:MM` quiet-hours validation.
+- **Mobile Requirements:** Build Notification Preferences UI (toggles for push, in-app, activity reminders, adaptive suggestions, streaks, weekly summaries; quiet-hours inputs).
+- **Admin Requirements:** None.
+- **Database Changes:** None.
+- **API Endpoints:** `GET /notifications/preferences`, `PATCH /notifications/preferences`.
+- **Test Cases:** Auto-init defaults, invalid timezone/time rejection (`400`), dispatcher honoring disabled categories.
+- **Acceptance Criteria:** Disabled categories never send push notifications; preferences persist across sessions.
+- **Dependencies:** M3, M5.
+
+---
+
+## M7: In-App Notification Centre
+- **Objective:** Provide a persistent in-app notification inbox with unread badge counts and read/read-all actions.
+- **Backend Requirements:** Implement `NotificationsInboxService` with paginated listing, `unreadCount`, idempotent `markAsRead`, and `markAllAsRead`.
+- **Mobile Requirements:** Add Notification Centre bell icon + unread badge in header, `NotificationsScreen.tsx` with pull-to-refresh, mark-read, mark-all-read, and deep-link navigation on tap.
+- **Admin Requirements:** None.
+- **Database Changes:** None.
+- **API Endpoints:** `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`.
+- **Test Cases:** Pagination, `unreadOnly` filter, cross-user 404 on `markAsRead`, idempotent `read-all`, mobile inbox tests.
+- **Acceptance Criteria:** Users can view, read, and deep-link from notifications even if push permissions are declined.
+- **Dependencies:** M3, M6.
+
+---
+
+## M8: Admin Monitoring and Management
+- **Objective:** Enable administrators to monitor notification health, delivery rates, and retry failed deliveries without exposing private user health data.
+- **Backend Requirements:** Implement admin metrics, sanitized failure diagnostics, and retry endpoints guarded by `RolesGuard` (`ADMIN`).
+- **Mobile Requirements:** None.
+- **Admin Requirements:** Add `NotificationsMonitoring.tsx` component and `Notifications` sidebar tab in `apps/admin/src/App.tsx`.
+- **Database Changes:** None.
+- **API Endpoints:** `GET /notifications/admin/metrics`, `GET /notifications/admin/failures`, `POST /notifications/admin/retry-failed`.
+- **Test Cases:** RBAC `403` for customer tokens, `200` for admin, sanitized failure output (no device tokens/PII), admin build/lint/tests.
+- **Acceptance Criteria:** Admin console displays real-time delivery stats and supports safe retry of failed jobs.
+- **Dependencies:** M3, M7.
+
+---
+
+## M9: Testing, Security, Documentation and Handover
+- **Objective:** Complete end-to-end regression, security, and reliability verification across API, Mobile, and Admin, and publish Phase 5 handover documentation.
+- **Backend Requirements:** Full Jest unit + `--runInBand` E2E suite covering all notification flows and security isolation.
+- **Mobile Requirements:** `tsc --noEmit`, unit tests, Expo export verification.
+- **Admin Requirements:** `oxlint`, `vite build`, unit tests.
+- **Database Changes:** Verify all migrations and indexes.
+- **API Endpoints:** All Phase 1–5 endpoints verified.
+- **Test Cases:** Ownership isolation, token deactivation, quiet hours, DST/timezone boundaries, retry backoff, non-blocking dispatch.
+- **Acceptance Criteria:** All test suites pass; `PHASE_5_TEST_REPORT.md`, `PHASE_5_SECURITY_REPORT.md`, `PHASE_5_DEPLOYMENT_GUIDE.md`, `PHASE_5_FINAL_HANDOVER.md`, and `README.md` updated and pushed to `origin/main`.
+- **Dependencies:** M2–M8.
