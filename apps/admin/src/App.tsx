@@ -4,8 +4,10 @@ import Customers from './components/Customers';
 import Brands from './components/Brands';
 import CarePlansOverview from './components/CarePlansOverview';
 import KnowledgeManagement from './components/KnowledgeManagement';
+import NotificationsMonitoring from './components/NotificationsMonitoring';
 import {
   ActivityIcon,
+  BellIcon,
   BookKnowledgeIcon,
   BrandsIcon,
   CheckCircleIcon,
@@ -30,7 +32,13 @@ interface DashboardStats {
   period: string;
 }
 
-type Page = 'dashboard' | 'customers' | 'careplans' | 'brands' | 'knowledge';
+type Page =
+  | 'dashboard'
+  | 'customers'
+  | 'careplans'
+  | 'brands'
+  | 'knowledge'
+  | 'notifications';
 type ConnectionStatus = 'checking' | 'connected' | 'error';
 
 function App() {
@@ -181,6 +189,14 @@ function App() {
             <BookKnowledgeIcon />
             Knowledge Base
           </button>
+
+          <button
+            className={`sidebar-link ${activePage === 'notifications' ? 'active' : ''}`}
+            onClick={() => setActivePage('notifications')}
+          >
+            <BellIcon />
+            Notifications
+          </button>
         </nav>
 
         <div className="sidebar-bottom">
@@ -212,7 +228,9 @@ function App() {
                     ? 'Intelligent Care Plans'
                     : activePage === 'brands'
                       ? 'Brand Management'
-                      : 'Knowledge Base Management'}
+                      : activePage === 'knowledge'
+                        ? 'Knowledge Base Management'
+                        : 'Notification Monitoring'}
             </h1>
           </div>
 
@@ -399,6 +417,12 @@ function App() {
         {activePage === 'knowledge' && (
           <div className="page-content">
             <KnowledgeManagement />
+          </div>
+        )}
+
+        {activePage === 'notifications' && (
+          <div className="page-content">
+            <NotificationsMonitoring />
           </div>
         )}
       </main>

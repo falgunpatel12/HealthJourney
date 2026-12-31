@@ -13,12 +13,15 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
   let prisma: PrismaService;
   let userAToken = '';
   let userBToken = '';
+  let adminToken = '';
   let userAId = '';
   let userBId = '';
+  let adminUserId = '';
 
   const runId = Date.now();
   const userAEmail = `phase5-a-${runId}@example.com`;
   const userBEmail = `phase5-b-${runId}@example.com`;
+  const adminEmail = `phase5-admin-${runId}@example.com`;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -84,11 +87,33 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
       (regB.body as { id?: string; user?: { id: string } }).user?.id ??
       (regB.body as { id?: string }).id ??
       '';
+
+    const regAdmin = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        name: 'Phase5 Admin',
+        email: adminEmail,
+        password: 'Password123!',
+      })
+      .expect(201);
+    adminUserId =
+      (regAdmin.body as { id?: string; user?: { id: string } }).user?.id ??
+      (regAdmin.body as { id?: string }).id ??
+      '';
+    await prisma.user.update({
+      where: { id: adminUserId },
+      data: { role: 'ADMIN' },
+    });
+    const loginAdmin = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: adminEmail, password: 'Password123!' })
+      .expect(201);
+    adminToken = (loginAdmin.body as { accessToken: string }).accessToken;
   });
 
   afterAll(async () => {
     if (prisma) {
-      const userIds = [userAId, userBId].filter(Boolean);
+      const userIds = [userAId, userBId, adminUserId].filter(Boolean);
       await prisma.carePlan.deleteMany({
         where: { userId: { in: userIds } },
       });
@@ -456,5 +481,108 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
       .send({ pushEnabled: true })
       .expect(200);
     expect((reenableRes.body as { pushEnabled: boolean }).pushEnabled).toBe(true);
+  });
+
+  it('enforces ADMIN RBAC, sanitizes failures, and retries eligible failed notifications (M8)', async () => {
+    // Unauthenticated -> 401
+    await request(app.getHttpServer())
+      .get('/notifications/admin/metrics')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/notifications/admin/failures')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/notifications/admin/retry-failed')
+      .send({})
+      .expect(401);
+
+    // Customer token -> 403
+    await request(app.getHttpServer())
+      .get('/notifications/admin/metrics')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/notifications/admin/failures')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/notifications/admin/retry-failed')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({})
+      .expect(403);
+
+    // Seed a failed notification containing sensitive text in lastError
+    const failedNotif = await prisma.notification.create({
+      data: {
+        userId: userAId,
+        type: 'ACTIVITY_REMINDER',
+        channel: 'PUSH',
+        status: 'FAILED',
+        title: 'Private Title Should Not Leak',
+        body: 'Private Body Should Not Leak',
+        idempotencyKey: `m8-admin-fail-${runId}`,
+        retryCount: 1,
+        maxRetries: 3,
+        lastError: `Push error for ExponentPushToken[secret-${runId}] (${userAEmail})`,
+      },
+    });
+
+    // Admin metrics -> 200
+    const metricsRes = await request(app.getHttpServer())
+      .get('/notifications/admin/metrics')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const metrics = metricsRes.body as {
+      totals: { total: number; failed: number };
+      engagement: { readRatePercent: number };
+      delivery: { deliverySuccessRatePercent: number };
+      devices: { total: number; active: number };
+      generatedAt: string;
+    };
+    expect(metrics.totals.total).toBeGreaterThanOrEqual(1);
+    expect(metrics.totals.failed).toBeGreaterThanOrEqual(1);
+    expect(typeof metrics.engagement.readRatePercent).toBe('number');
+    expect(typeof metrics.delivery.deliverySuccessRatePercent).toBe('number');
+    expect(metrics.generatedAt).toBeDefined();
+
+    // Admin failures -> 200 & strictly sanitized
+    const failuresRes = await request(app.getHttpServer())
+      .get('/notifications/admin/failures?filter=RETRY_ELIGIBLE')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const failuresBody = failuresRes.body as {
+      data: Array<{
+        id: string;
+        lastError: string | null;
+        eligibleForRetry: boolean;
+      }>;
+    };
+    const match = failuresBody.data.find((item) => item.id === failedNotif.id);
+    expect(match).toBeDefined();
+    expect(match?.eligibleForRetry).toBe(true);
+    expect(match?.lastError).not.toContain(`secret-${runId}`);
+    expect(match?.lastError).not.toContain(userAEmail);
+    expect(match).not.toHaveProperty('title');
+    expect(match).not.toHaveProperty('body');
+    expect(match).not.toHaveProperty('userId');
+
+    // Admin retry-failed -> 201 (re-queues eligible failed row)
+    const retryRes = await request(app.getHttpServer())
+      .post('/notifications/admin/retry-failed')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ notificationIds: [failedNotif.id] })
+      .expect(201);
+    const retryBody = retryRes.body as {
+      requeuedCount: number;
+      notificationIds: string[];
+    };
+    expect(retryBody.requeuedCount).toBe(1);
+    expect(retryBody.notificationIds).toEqual([failedNotif.id]);
+
+    const updated = await prisma.notification.findUnique({
+      where: { id: failedNotif.id },
+    });
+    expect(updated?.status).toBe('PENDING');
+    expect(updated?.lastError).toBeNull();
   });
 });

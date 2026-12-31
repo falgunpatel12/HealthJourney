@@ -13,13 +13,18 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { DeviceTokenService } from './device-token.service';
 import { CreateReminderScheduleDto } from './dto/create-reminder-schedule.dto';
+import { ListAdminFailuresQueryDto } from './dto/list-admin-failures-query.dto';
 import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
+import { RetryFailedNotificationsDto } from './dto/retry-failed-notifications.dto';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
 import { UpdateReminderScheduleDto } from './dto/update-reminder-schedule.dto';
 import { NotificationPreferencesService } from './notification-preferences.service';
+import { NotificationsAdminService } from './notifications-admin.service';
 import { NotificationsService } from './notifications.service';
 import { ReminderScheduleService } from './reminder-schedule.service';
 
@@ -33,6 +38,7 @@ export class NotificationsController {
     private readonly preferencesService: NotificationPreferencesService,
     private readonly deviceTokenService: DeviceTokenService,
     private readonly reminderScheduleService: ReminderScheduleService,
+    private readonly notificationsAdminService: NotificationsAdminService,
   ) {}
 
   @Post('devices')
@@ -138,6 +144,39 @@ export class NotificationsController {
     @Request() req: { user: { userId: string } },
   ) {
     return this.reminderScheduleService.deleteSchedule(id, req.user.userId);
+  }
+
+  @Get('admin/metrics')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  @ApiOperation({
+    summary:
+      'Get aggregate notification delivery metrics and device counts (ADMIN only)',
+  })
+  getAdminMetrics() {
+    return this.notificationsAdminService.getMetrics();
+  }
+
+  @Get('admin/failures')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  @ApiOperation({
+    summary:
+      'List sanitized failed notification diagnostics without user PII or tokens (ADMIN only)',
+  })
+  listAdminFailures(@Query() query: ListAdminFailuresQueryDto) {
+    return this.notificationsAdminService.listFailures(query);
+  }
+
+  @Post('admin/retry-failed')
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  @ApiOperation({
+    summary:
+      'Safely re-queue eligible failed notifications for asynchronous retry (ADMIN only)',
+  })
+  retryFailedNotifications(@Body() body: RetryFailedNotificationsDto) {
+    return this.notificationsAdminService.retryFailed(body);
   }
 
   @Get()

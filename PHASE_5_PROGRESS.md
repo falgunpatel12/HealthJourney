@@ -119,16 +119,29 @@
 
 ---
 
-## M8: Admin Monitoring and Management
+## M8: Admin Monitoring and Management ✅
 - **Objective:** Enable administrators to monitor notification health, delivery rates, and retry failed deliveries without exposing private user health data.
-- **Backend Requirements:** Implement admin metrics, sanitized failure diagnostics, and retry endpoints guarded by `RolesGuard` (`ADMIN`).
+- **Backend Requirements:**
+  - Implemented `NotificationsAdminService` (`apps/api/src/notifications/notifications-admin.service.ts`) with aggregate delivery/engagement/device metrics, `byType` and `byChannel` breakdowns, sanitized failure diagnostics (`sanitizeDiagnosticText` redacting Expo push tokens, Bearer tokens, and emails), and safe transactional retry (`retryFailed`).
+  - Added `ListAdminFailuresQueryDto` and `RetryFailedNotificationsDto` with `class-validator` / `class-transformer` validation.
+  - Added `@UseGuards(RolesGuard)` + `@Roles('ADMIN')` endpoints in `NotificationsController` and registered/exported `NotificationsAdminService` in `NotificationsModule`.
 - **Mobile Requirements:** None.
-- **Admin Requirements:** Add `NotificationsMonitoring.tsx` component and `Notifications` sidebar tab in `apps/admin/src/App.tsx`.
-- **Database Changes:** None.
+- **Admin Requirements:**
+  - Added `NotificationsMonitoring.tsx` (`apps/admin/src/components/NotificationsMonitoring.tsx`) and `notificationsHelpers.ts` (`apps/admin/src/services/notificationsHelpers.ts`).
+  - Added `BellIcon` (`apps/admin/src/components/Icons.tsx`) and `Notifications` sidebar tab / view wiring in `apps/admin/src/App.tsx`.
+  - Added helper unit tests (`apps/admin/tests/notifications-monitoring.test.mjs`) and updated `apps/admin/package.json` `test` script.
+- **Database Changes:** None (reused M2/M3 `Notification`, `NotificationDeliveryAttempt`, and `DeviceToken` models; 15 migrations in sync).
 - **API Endpoints:** `GET /notifications/admin/metrics`, `GET /notifications/admin/failures`, `POST /notifications/admin/retry-failed`.
-- **Test Cases:** RBAC `403` for customer tokens, `200` for admin, sanitized failure output (no device tokens/PII), admin build/lint/tests.
-- **Acceptance Criteria:** Admin console displays real-time delivery stats and supports safe retry of failed jobs.
-- **Dependencies:** M3, M7.
+- **Verification Results:**
+  - `prisma validate`, `prisma generate`, `prisma migrate deploy`, & `prisma migrate status`: passed (15 migrations in sync).
+  - `pnpm --filter api lint`: passed (0 warnings, 0 errors).
+  - `pnpm --filter api build`: passed (0 errors).
+  - API unit tests (Node `v24.24.0`): **45/45 suites, 368/368 tests passed**.
+  - API E2E tests (`test/notifications-phase5.e2e-spec.ts`, `test/care-plans-phase4.e2e-spec.ts` on Node `v24.24.0` + PostgreSQL 16): **2/2 suites, 9/9 tests passed**.
+  - `pnpm --filter admin lint`, `pnpm --filter admin build`, & `pnpm --filter admin test`: passed (0 errors, 2 lint warnings; **9/9 tests passed**).
+  - `pnpm --filter mobile typecheck` & mobile unit tests: passed (0 errors; **16/16 tests passed**).
+- **Note on M7:** Commit `ab51fc3` (`feat(phase-5): implement in-app notification centre`) committed `healthjourney-phase5-m7-changes (2).zip` without extracting its 16 files into the working tree. M8 does not depend on M7's `dismissedAt` migration or mobile inbox UI, so M7 was left untouched for clean separation.
+- **Dependencies:** M3 (M7 ZIP extraction recommended before M9).
 
 ---
 

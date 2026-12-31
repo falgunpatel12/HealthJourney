@@ -8,6 +8,7 @@ import { FakePushTransport } from './fake-push.transport';
 import { NotificationDispatcherService } from './notification-dispatcher.service';
 import { NotificationPreferencesService } from './notification-preferences.service';
 import { NotificationSchedulerService } from './notification-scheduler.service';
+import { NotificationsAdminService } from './notifications-admin.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { PushNotificationService } from './push-notification.service';
@@ -19,6 +20,7 @@ import { ReminderScheduleService } from './reminder-schedule.service';
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
+    NotificationsAdminService,
     NotificationPreferencesService,
     DeviceTokenService,
     ExpoPushTransport,
@@ -43,6 +45,7 @@ import { ReminderScheduleService } from './reminder-schedule.service';
   ],
   exports: [
     NotificationsService,
+    NotificationsAdminService,
     NotificationPreferencesService,
     DeviceTokenService,
     PushNotificationService,
