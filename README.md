@@ -12,7 +12,7 @@ Built as a production-conscious pnpm monorepo (**NestJS + PostgreSQL/pgvector + 
 
 Wellness and hair-health programs often fail when users receive static plans without ongoing guidance. Users struggle to connect their lifestyle assessment scores, daily tasks, and weekly adherence—while generic AI chatbots lack personal context, forget conversation history, hallucinate citations, or risk giving unsafe medical advice.
 
-**HealthJourney 2.0 solves this** across three phases:
+**HealthJourney 2.0 solves this** across four phases:
 - **Phase 1 (AI Care Coach 2.0):** Persistent PostgreSQL conversations, bounded multi-turn memory, `CareContextBuilder`, and pre/post-LLM healthcare safety gates.
 - **Phase 2 (Knowledge Base & Intelligent Retrieval):** `pgvector`-backed curated wellness knowledge base, heading-aware chunking & idempotent ingestion, hybrid vector + keyword ranking, traceable source citations, and an Admin Knowledge Management Dashboard.
 - **Phase 3 (Advanced AI Safety & Reliability):** Normalized & multi-turn pre-LLM red-flag detection (including Hinglish), prompt-leak & hedged-advice output validation, inline citation grounding verification, bounded LLM wall-clock deadlines, legacy `/assistant/ask` alignment, mobile urgent-warning vs. technical-failure UX, and adversarial red-team testing.
@@ -288,3 +288,4 @@ No screenshot image files are currently checked into the repository. Recommended
 - **Author:** Falgun Patel
 - **Contributions:** Open an issue or pull request against `main` with passing CI checks.
 - **License:** No root project `LICENSE` file is currently configured (`apps/mobile/LICENSE` contains Expo's MIT template license).
+
