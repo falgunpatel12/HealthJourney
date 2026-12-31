@@ -48,6 +48,20 @@ enum CarePlanActivityStatus {
   SKIPPED
 }
 
+enum CarePlanFeedbackType {
+  TOO_EASY
+  TOO_DIFFICULT
+  NOT_RELEVANT
+  HELPFUL
+  NOT_HELPFUL
+}
+
+enum CarePlanAdjustmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
 enum TimeOfDay {
   MORNING
   AFTERNOON
@@ -101,6 +115,7 @@ model User {
   routineCompletions      RoutineCompletion[]
   conversations           Conversation[]
   carePlanRecommendations CarePlanRecommendation[]
+  carePlanAdjustments     CarePlanAdjustment[]
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 }
@@ -159,6 +174,7 @@ model CarePlan {
   brand        Brand?             @relation(fields: [brandId], references: [id])
   routineTasks RoutineTask[]
   activities   CarePlanActivity[]
+  adjustments  CarePlanAdjustment[]
 
   @@index([userId])
   @@index([userId, status])
@@ -177,6 +193,7 @@ model CarePlanActivity {
   status            CarePlanActivityStatus   @default(PENDING)
   completedAt       DateTime?
   feedback          String?
+  feedbackType      CarePlanFeedbackType?
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt
 
@@ -185,6 +202,29 @@ model CarePlanActivity {
   @@unique([carePlanId, scheduledDate, title])
   @@index([carePlanId, scheduledDate])
   @@index([carePlanId, status])
+}
+
+model CarePlanAdjustment {
+  id             String                   @id @default(uuid())
+  carePlanId     String
+  userId         String
+  triggerPattern String
+  title          String
+  rationale      String
+  proposedAction Json
+  status         CarePlanAdjustmentStatus @default(PENDING)
+  safetyNotice   String?
+  citations      Json?
+  decisionNote   String?
+  decidedAt      DateTime?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  carePlan CarePlan @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([carePlanId, status])
+  @@index([userId, createdAt])
 }
 
 model CarePlanRecommendation {

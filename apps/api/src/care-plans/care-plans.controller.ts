@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CarePlanActivityStatus } from '@prisma/client';
 
 import { AiCarePlanGeneratorService } from './ai-care-plan-generator.service';
+import { CarePlanAdaptiveService } from './care-plan-adaptive.service';
 import { CarePlanProgressService } from './care-plan-progress.service';
 import { CarePlanRecommendationsService } from './care-plan-recommendations.service';
 import { CarePlanScheduleService } from './care-plan-schedule.service';
@@ -25,9 +26,11 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { CreateCarePlanActivityDto } from './dto/create-care-plan-activity.dto';
 import { CreateCarePlanDto } from './dto/create-care-plan.dto';
 import { CreateRecommendationsDto } from './dto/create-recommendations.dto';
+import { DecideAdjustmentDto } from './dto/decide-adjustment.dto';
 import { GenerateCarePlanDto } from './dto/generate-care-plan.dto';
 import { RegenerateCarePlanDto } from './dto/regenerate-care-plan.dto';
 import { RescheduleCarePlanActivityDto } from './dto/reschedule-care-plan-activity.dto';
+import { SubmitActivityFeedbackDto } from './dto/submit-activity-feedback.dto';
 import { UpdateActivityFeedbackDto } from './dto/update-care-plan-activity.dto';
 import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
 
@@ -42,6 +45,7 @@ export class CarePlansController {
     private readonly recommendationsService: CarePlanRecommendationsService,
     private readonly scheduleService: CarePlanScheduleService,
     private readonly progressService: CarePlanProgressService,
+    private readonly adaptiveService: CarePlanAdaptiveService,
   ) {}
 
   @Post()
@@ -224,6 +228,80 @@ export class CarePlansController {
   ) {
     return this.scheduleService.rescheduleActivity(
       activityId,
+      req.user.userId,
+      body,
+    );
+  }
+
+  @Patch('activities/:activityId/feedback')
+  @ApiOperation({
+    summary: 'Submit structured feedback on an owned care plan activity',
+  })
+  submitActivityFeedback(
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+    @Request() req: { user: { userId: string } },
+    @Body() body: SubmitActivityFeedbackDto,
+  ) {
+    return this.adaptiveService.submitActivityFeedback(
+      activityId,
+      req.user.userId,
+      body,
+    );
+  }
+
+  @Post(':id/adjustments/analyze')
+  @ApiOperation({
+    summary:
+      'Analyze activity feedback/skips and generate explainable adaptive care plan adjustments',
+  })
+  analyzeAdjustments(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.adaptiveService.analyzeAndSuggestAdjustments(
+      id,
+      req.user.userId,
+    );
+  }
+
+  @Get(':id/adjustments')
+  @ApiOperation({
+    summary: 'List adaptive adjustment suggestions and history for an owned care plan',
+  })
+  listAdjustments(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.adaptiveService.listAdjustments(id, req.user.userId);
+  }
+
+  @Patch('adjustments/:adjustmentId/accept')
+  @ApiOperation({
+    summary: 'Accept a pending adaptive adjustment and apply it to pending activities',
+  })
+  acceptAdjustment(
+    @Param('adjustmentId', ParseUUIDPipe) adjustmentId: string,
+    @Request() req: { user: { userId: string } },
+    @Body() body: DecideAdjustmentDto,
+  ) {
+    return this.adaptiveService.acceptAdjustment(
+      adjustmentId,
+      req.user.userId,
+      body,
+    );
+  }
+
+  @Patch('adjustments/:adjustmentId/reject')
+  @ApiOperation({
+    summary: 'Reject a pending adaptive adjustment without modifying the care plan',
+  })
+  rejectAdjustment(
+    @Param('adjustmentId', ParseUUIDPipe) adjustmentId: string,
+    @Request() req: { user: { userId: string } },
+    @Body() body: DecideAdjustmentDto,
+  ) {
+    return this.adaptiveService.rejectAdjustment(
+      adjustmentId,
       req.user.userId,
       body,
     );

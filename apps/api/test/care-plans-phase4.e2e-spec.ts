@@ -250,5 +250,41 @@ describe('Phase 4 Care Plans, Recommendations & Scheduling (e2e)', () => {
       .set('Authorization', `Bearer ${userAToken}`)
       .expect(200);
     expect((summaryRes.body as { totalPlans: number }).totalPlans).toBeGreaterThanOrEqual(1);
+
+    // 10. Adaptive feedback, adjustment suggestions, and accept/reject workflow
+    await request(app.getHttpServer())
+      .patch(`/care-plans/activities/${actId}/feedback`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        feedbackType: 'TOO_DIFFICULT',
+        feedback: 'Felt too intense for morning',
+      })
+      .expect(200);
+
+    const analyzeRes = await request(app.getHttpServer())
+      .post(`/care-plans/${planId}/adjustments/analyze`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({})
+      .expect(201);
+    const generatedAdjustments = (
+      analyzeRes.body as { generated: Array<{ id: string }> }
+    ).generated;
+    expect(generatedAdjustments.length).toBeGreaterThanOrEqual(1);
+
+    const adjId = generatedAdjustments[0].id;
+    await request(app.getHttpServer())
+      .patch(`/care-plans/adjustments/${adjId}/accept`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .send({})
+      .expect(404);
+
+    const acceptRes = await request(app.getHttpServer())
+      .patch(`/care-plans/adjustments/${adjId}/accept`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ decisionNote: 'Confirmed shorter duration' })
+      .expect(200);
+    expect(
+      (acceptRes.body as { adjustment: { status: string } }).adjustment.status,
+    ).toBe('ACCEPTED');
   });
 });

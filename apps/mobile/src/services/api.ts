@@ -325,4 +325,74 @@ export function getCarePlanProgressSummary(token: string) {
   );
 }
 
+export function submitCarePlanActivityFeedback(
+  token: string,
+  activityId: string,
+  feedbackType: import('../types/api').CarePlanFeedbackType,
+  feedback?: string,
+) {
+  return request<import('../types/api').SubmitActivityFeedbackResponse>(
+    `/care-plans/activities/${encodeURIComponent(activityId)}/feedback`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        feedbackType,
+        ...(feedback?.trim() ? { feedback: feedback.trim() } : {}),
+      }),
+    },
+    token,
+  );
+}
+
+export function analyzeCarePlanAdjustments(token: string, carePlanId: string) {
+  return request<import('../types/api').AnalyzeAdjustmentsResponse>(
+    `/care-plans/${encodeURIComponent(carePlanId)}/adjustments/analyze`,
+    { method: 'POST', body: JSON.stringify({}) },
+    token,
+  );
+}
+
+export function listCarePlanAdjustments(token: string, carePlanId: string) {
+  return request<import('../types/api').CarePlanAdjustmentItem[]>(
+    `/care-plans/${encodeURIComponent(carePlanId)}/adjustments`,
+    { method: 'GET' },
+    token,
+  );
+}
+
+export function acceptCarePlanAdjustment(
+  token: string,
+  adjustmentId: string,
+  decisionNote?: string,
+) {
+  return request<{ adjustment: import('../types/api').CarePlanAdjustmentItem; updatedActivitiesCount: number }>(
+    `/care-plans/adjustments/${encodeURIComponent(adjustmentId)}/accept`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(
+        decisionNote?.trim() ? { decisionNote: decisionNote.trim() } : {},
+      ),
+    },
+    token,
+  );
+}
+
+export function rejectCarePlanAdjustment(
+  token: string,
+  adjustmentId: string,
+  decisionNote?: string,
+) {
+  return request<{ adjustment: import('../types/api').CarePlanAdjustmentItem; updatedActivitiesCount: number }>(
+    `/care-plans/adjustments/${encodeURIComponent(adjustmentId)}/reject`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(
+        decisionNote?.trim() ? { decisionNote: decisionNote.trim() } : {},
+      ),
+    },
+    token,
+  );
+}
+
+
 

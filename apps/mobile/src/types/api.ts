@@ -307,4 +307,51 @@ export interface CarePlanProgressSummaryResponse {
   byCategory: CarePlanCategoryProgressItem[];
 }
 
+export type CarePlanFeedbackType =
+  | 'TOO_EASY'
+  | 'TOO_DIFFICULT'
+  | 'NOT_RELEVANT'
+  | 'HELPFUL'
+  | 'NOT_HELPFUL';
+
+export type CarePlanAdjustmentStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
+export interface CarePlanAdjustmentItem {
+  id: string;
+  carePlanId: string;
+  userId: string;
+  triggerPattern: string;
+  title: string;
+  rationale: string;
+  proposedAction: Record<string, unknown>;
+  status: CarePlanAdjustmentStatus;
+  safetyNotice?: string | null;
+  decisionNote?: string | null;
+  decidedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubmitActivityFeedbackResponse {
+  activity: CarePlanActivityItem;
+  safetyAlert: {
+    triggered: boolean;
+    triageLevel?: string;
+    message?: string;
+    disclaimer?: string;
+  };
+}
+
+export interface AnalyzeAdjustmentsResponse {
+  carePlanId: string;
+  generated: CarePlanAdjustmentItem[];
+  safetyAlert: {
+    triggered: boolean;
+    triageLevel?: string;
+    message?: string;
+    disclaimer?: string;
+  };
+}
+
+
 
