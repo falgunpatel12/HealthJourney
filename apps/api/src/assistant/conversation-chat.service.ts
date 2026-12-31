@@ -35,6 +35,7 @@ import type {
   LlmChatMessage,
   LlmProvider,
 } from './providers/llm-provider.interface';
+import { verifyAndSanitizeCitations } from './safety/citation-verifier';
 import { validateAssistantOutput } from './safety/output-validator';
 import { detectRedFlag } from './safety/red-flag.detector';
 
@@ -232,8 +233,26 @@ export class ConversationChatService {
       select: {
         role: true,
         content: true,
+        sources: true,
       },
     });
+
+    const priorTurnSources: string[] = [];
+    for (const row of priorRows) {
+      if (Array.isArray(row.sources)) {
+        for (const item of row.sources) {
+          if (item && typeof item === 'object') {
+            const record = item as { source?: unknown; title?: unknown };
+            if (typeof record.source === 'string' && record.source.trim()) {
+              priorTurnSources.push(record.source.trim());
+            }
+            if (typeof record.title === 'string' && record.title.trim()) {
+              priorTurnSources.push(record.title.trim());
+            }
+          }
+        }
+      }
+    }
 
     const history: LlmChatMessage[] = priorRows.reverse().map((row) => ({
       role: row.role === MessageRole.USER ? 'user' : 'assistant',
@@ -359,20 +378,35 @@ export class ConversationChatService {
       }
 
       const outputSafety = validateAssistantOutput(trimmedAnswer);
-      const isOutputBlocked = !outputSafety.safe;
-      const finalContent = isOutputBlocked
+      let isOutputBlocked = !outputSafety.safe;
+      let finalContent = isOutputBlocked
         ? outputSafety.safeFallbackMessage!
         : trimmedAnswer;
+      let finalSources = isOutputBlocked ? [] : sources;
+      let safetyErrorCode = isOutputBlocked
+        ? `output_safety:${outputSafety.reason}`
+        : null;
+
+      if (!isOutputBlocked) {
+        const citationCheck = verifyAndSanitizeCitations({
+          answer: trimmedAnswer,
+          retrievedSources: sources,
+          priorTurnSources,
+        });
+        finalContent = citationCheck.answer;
+        finalSources = citationCheck.verifiedSources;
+        if (citationCheck.usedFallback) {
+          isOutputBlocked = true;
+          safetyErrorCode = 'output_safety:citation_fallback';
+        }
+      }
+
       const finalStatus = isOutputBlocked
         ? MessageStatus.FALLBACK
         : MessageStatus.COMPLETED;
       const finalOutcome = isOutputBlocked
         ? AssistantOutcome.RED_FLAG
         : AssistantOutcome.ANSWERED;
-      const finalSources = isOutputBlocked ? [] : sources;
-      const safetyErrorCode = isOutputBlocked
-        ? `output_safety:${outputSafety.reason}`
-        : null;
 
       const latencyMs = Date.now() - startMs;
       const [updatedConversation, assistantMessage] =
