@@ -222,4 +222,25 @@ describe('care-prompt.builder', () => {
     expect(title.endsWith('…')).toBe(true);
     expect(escapeXmlDelimiters('<a>')).toBe('&lt;a&gt;');
   });
+
+  it('enforces explicit context precedence where verified <user_context> supersedes stale history', () => {
+    const prompt = buildConversationPrompt({
+      context: createSampleContext(),
+      matches: [],
+      history: [
+        { role: 'user', content: 'My old assessment score was 20/100.' },
+        { role: 'assistant', content: 'Thanks for sharing.' },
+      ],
+      userMessage: 'What is my latest assessment score?',
+    });
+
+    expect(prompt.systemPrompt).toContain('CONTEXT PRECEDENCE');
+    expect(prompt.systemPrompt).toContain(
+      'Current <user_context> always supersedes any older assessment scores',
+    );
+    expect(prompt.systemPrompt).toContain(
+      'never treat <reference_sources> as personal user records',
+    );
+    expect(prompt.userPrompt).toContain('Latest assessment: Score 65/100');
+  });
 });

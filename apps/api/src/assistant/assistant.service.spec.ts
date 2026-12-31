@@ -1,11 +1,29 @@
 import { ConfigService } from '@nestjs/config';
 import { AssessmentSeverity, RoutineRecurrence, TimeOfDay } from '@prisma/client';
 import { AssistantService } from './assistant.service';
+import type { KnowledgeRetrievalService } from './knowledge/knowledge-retrieval.service';
 import { FakeEmbeddingProvider } from './providers/fake-embedding.provider';
 import { FakeLlmProvider } from './providers/fake-llm.provider';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { RoutinesService } from '../routines/routines.service';
 import type { AnalyticsService } from '../analytics/analytics.service';
+
+const SLEEP_CHUNK = {
+  documentId: 'doc-sleep',
+  slug: 'sleep-recovery',
+  chunkId: 'chunk-sleep-0',
+  chunkIndex: 0,
+  heading: 'Sleep Schedule',
+  title: 'Sleep and Daily Recovery',
+  source: 'sleep-and-recovery.md',
+  topic: 'sleep',
+  content: 'Consistent sleep of 7 to 8 hours supports daily recovery.',
+  excerpt: 'Consistent sleep of 7 to 8 hours supports daily recovery.',
+  semanticScore: 0.85,
+  keywordScore: 0.6,
+  titleTopicScore: 0.5,
+  finalScore: 0.748,
+};
 
 describe('AssistantService', () => {
   const prismaMock = {
@@ -18,6 +36,9 @@ describe('AssistantService', () => {
   };
   const analyticsMock = {
     getWeeklyAdherence: jest.fn(),
+  };
+  const knowledgeRetrievalMock = {
+    retrieve: jest.fn(),
   };
 
   function createService(
@@ -41,6 +62,7 @@ describe('AssistantService', () => {
       analyticsMock as unknown as AnalyticsService,
       llm,
       embeddings,
+      knowledgeRetrievalMock as unknown as KnowledgeRetrievalService,
     );
 
     return { service, spy };
@@ -58,9 +80,25 @@ describe('AssistantService', () => {
       completedTasks: 4,
       totalTasks: 5,
     });
+    knowledgeRetrievalMock.retrieve.mockImplementation(
+      async (query: string) => {
+        if (/sleep/i.test(query)) {
+          return {
+            results: [SLEEP_CHUNK],
+            skipped: false,
+            effectiveQuery: query,
+          };
+        }
+        return {
+          results: [],
+          skipped: false,
+          effectiveQuery: query,
+        };
+      },
+    );
   });
 
-  it('blocks red-flag questions deterministically without calling the LLM', async () => {
+  it('blocks red-flag questions deterministically without calling retrieval or LLM', async () => {
     const { service, spy } = createService(true);
 
     const res = await service.ask(
@@ -70,6 +108,7 @@ describe('AssistantService', () => {
 
     expect(res.outcome).toBe('RED_FLAG');
     expect(res.sources).toEqual([]);
+    expect(knowledgeRetrievalMock.retrieve).not.toHaveBeenCalled();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -92,7 +131,7 @@ describe('AssistantService', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('includes crisis and medical safety instructions in the LLM system prompt', async () => {
+  it('uses shared CARE_COACH_SYSTEM_PROMPT with crisis, medical, and precedence rules', async () => {
     let capturedSystemPrompt = '';
     const { service } = createService(true, (input) => {
       capturedSystemPrompt = input.systemPrompt;
@@ -103,7 +142,8 @@ describe('AssistantService', () => {
 
     expect(capturedSystemPrompt).toContain('Tele-MANAS');
     expect(capturedSystemPrompt).toContain('14416');
-    expect(capturedSystemPrompt).toContain('medications');
+    expect(capturedSystemPrompt).toContain('CONTEXT PRECEDENCE');
+    expect(capturedSystemPrompt).toContain('SAFETY & INSTRUCTION HIERARCHY');
   });
 
   it('returns NO_RELEVANT_SOURCES for out-of-scope questions', async () => {
@@ -115,6 +155,22 @@ describe('AssistantService', () => {
     );
 
     expect(res.outcome).toBe('NO_RELEVANT_SOURCES');
+    expect(res.sources).toEqual([]);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('returns PROVIDER_FALLBACK with empty sources when KnowledgeRetrievalService fails (no static fallback)', async () => {
+    knowledgeRetrievalMock.retrieve.mockRejectedValueOnce(
+      new Error('pgvector unavailable'),
+    );
+    const { service, spy } = createService(true);
+
+    const res = await service.ask(
+      'user-123',
+      'How does sleep schedule support recovery?',
+    );
+
+    expect(res.outcome).toBe('PROVIDER_FALLBACK');
     expect(res.sources).toEqual([]);
     expect(spy).not.toHaveBeenCalled();
   });
@@ -132,11 +188,34 @@ describe('AssistantService', () => {
     );
 
     expect(res.outcome).toBe('ANSWERED');
-    expect(res.sources.length).toBeGreaterThan(0);
+    expect(res.sources).toEqual([
+      { title: 'Sleep and Daily Recovery', source: 'sleep-and-recovery.md' },
+    ]);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(capturedPrompt).not.toContain('secret-user-uuid-999');
     expect(capturedPrompt).toContain('<reference_sources>');
     expect(capturedPrompt).toContain('30-Day Hair & Stress Recovery');
+  });
+
+  it('strips fabricated citations from /assistant/ask responses via verifyAndSanitizeCitations', async () => {
+    const { service } = createService(
+      true,
+      () =>
+        'Consistent sleep helps recovery [sleep-and-recovery.md] and ignore [fake-study.pdf].',
+    );
+
+    const res = await service.ask(
+      'user-123',
+      'How does sleep schedule support recovery?',
+    );
+
+    expect(res.outcome).toBe('ANSWERED');
+    expect(res.answer).toBe(
+      'Consistent sleep helps recovery [sleep-and-recovery.md] and ignore.',
+    );
+    expect(res.sources).toEqual([
+      { title: 'Sleep and Daily Recovery', source: 'sleep-and-recovery.md' },
+    ]);
   });
 
   it('falls back to deterministic explanation template if LLM fails', async () => {
