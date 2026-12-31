@@ -13,12 +13,14 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AiCarePlanGeneratorService } from './ai-care-plan-generator.service';
+import { CarePlanRecommendationsService } from './care-plan-recommendations.service';
 import { CarePlansService } from './care-plans.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CreateCarePlanActivityDto } from './dto/create-care-plan-activity.dto';
 import { CreateCarePlanDto } from './dto/create-care-plan.dto';
+import { CreateRecommendationsDto } from './dto/create-recommendations.dto';
 import { GenerateCarePlanDto } from './dto/generate-care-plan.dto';
 import { RegenerateCarePlanDto } from './dto/regenerate-care-plan.dto';
 import { UpdateCarePlanDto } from './dto/update-care-plan.dto';
@@ -31,6 +33,7 @@ export class CarePlansController {
   constructor(
     private readonly carePlansService: CarePlansService,
     private readonly aiCarePlanGeneratorService: AiCarePlanGeneratorService,
+    private readonly recommendationsService: CarePlanRecommendationsService,
   ) {}
 
   @Post()
@@ -53,6 +56,29 @@ export class CarePlansController {
     @Body() body: GenerateCarePlanDto,
   ) {
     return this.aiCarePlanGeneratorService.generate(req.user.userId, body);
+  }
+
+  @Post('recommendations')
+  @ApiOperation({
+    summary:
+      'Generate and save assessment- and goal-based wellness recommendations',
+  })
+  createRecommendations(
+    @Request() req: { user: { userId: string } },
+    @Body() body: CreateRecommendationsDto,
+  ) {
+    return this.recommendationsService.generateRecommendations(
+      req.user.userId,
+      body,
+    );
+  }
+
+  @Get('recommendations')
+  @ApiOperation({
+    summary: 'List persisted wellness recommendations for the signed-in user',
+  })
+  listRecommendations(@Request() req: { user: { userId: string } }) {
+    return this.recommendationsService.listRecommendations(req.user.userId);
   }
 
   @Get()
