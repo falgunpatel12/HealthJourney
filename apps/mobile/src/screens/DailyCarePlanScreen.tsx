@@ -42,6 +42,9 @@ import { RemindersScreen } from './RemindersScreen';
 interface DailyCarePlanScreenProps {
   token: string;
   onLogout: () => void;
+  initialViewMode?: ViewMode;
+  onOpenNotifications?: () => void;
+  unreadNotificationsCount?: number;
 }
 
 type ViewMode =
@@ -76,6 +79,9 @@ function addOneDayIso(dateKey: string): string {
 export function DailyCarePlanScreen({
   token,
   onLogout,
+  initialViewMode = 'today',
+  onOpenNotifications,
+  unreadNotificationsCount = 0,
 }: DailyCarePlanScreenProps) {
   const [plans, setPlans] = useState<CarePlanItem[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
@@ -93,7 +99,7 @@ export function DailyCarePlanScreen({
   const [recommendations, setRecommendations] = useState<
     CarePlanRecommendationItem[]
   >([]);
-  const [viewMode, setViewMode] = useState<ViewMode>('today');
+  const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -104,6 +110,10 @@ export function DailyCarePlanScreen({
   const [noteByActivity, setNoteByActivity] = useState<Record<string, string>>(
     {},
   );
+
+  useEffect(() => {
+    setViewMode(initialViewMode);
+  }, [initialViewMode]);
 
   const selectedPlan = useMemo(
     () =>
@@ -568,7 +578,23 @@ export function DailyCarePlanScreen({
       }
     >
       <View style={styles.planBanner}>
-        <Text style={styles.planTitle}>{selectedPlan.title}</Text>
+        <View style={styles.planBannerHeader}>
+          <Text style={styles.planTitle}>{selectedPlan.title}</Text>
+          {onOpenNotifications ? (
+            <Pressable
+              style={styles.planInboxButton}
+              onPress={onOpenNotifications}
+              accessibilityRole="button"
+              accessibilityLabel="Open Notification Centre"
+            >
+              <Text style={styles.planInboxButtonText}>
+                {unreadNotificationsCount > 0
+                  ? `Inbox (${unreadNotificationsCount})`
+                  : 'Inbox'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
         {selectedPlan.goal ? (
           <Text style={styles.planGoal}>{selectedPlan.goal}</Text>
         ) : null}
@@ -845,7 +871,24 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 4,
   },
-  planTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
+  planBannerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  planInboxButton: {
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  planInboxButtonText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0f766e',
+  },
+  planTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff', flex: 1 },
   planGoal: { fontSize: 13, color: '#d1fae5' },
   planSummary: {
     fontSize: 12,

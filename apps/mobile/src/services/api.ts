@@ -536,8 +536,52 @@ export function updateNotificationPreferences(
   );
 }
 
+export function listNotifications(
+  token: string,
+  options: { page?: number; limit?: number; unreadOnly?: boolean } = {},
+) {
+  const params = new URLSearchParams();
+  if (options.page !== undefined) params.set('page', String(options.page));
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.unreadOnly !== undefined) {
+    params.set('unreadOnly', String(options.unreadOnly));
+  }
+  const query = params.toString();
+  return request<import('../types/api').NotificationListResponse>(
+    `/notifications${query ? `?${query}` : ''}`,
+    { method: 'GET' },
+    token,
+  );
+}
 
+export function getUnreadNotificationCount(token: string) {
+  return request<import('../types/api').NotificationUnreadCountResponse>(
+    '/notifications/unread-count',
+    { method: 'GET' },
+    token,
+  );
+}
 
+export function markNotificationRead(token: string, notificationId: string) {
+  return request<import('../types/api').NotificationItem>(
+    `/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: 'PATCH', body: JSON.stringify({}) },
+    token,
+  );
+}
 
+export function markAllNotificationsRead(token: string) {
+  return request<import('../types/api').MarkAllNotificationsReadResponse>(
+    '/notifications/read-all',
+    { method: 'PATCH', body: JSON.stringify({}) },
+    token,
+  );
+}
 
-
+export function dismissNotification(token: string, notificationId: string) {
+  return request<import('../types/api').DismissNotificationResponse>(
+    `/notifications/${encodeURIComponent(notificationId)}`,
+    { method: 'DELETE' },
+    token,
+  );
+}

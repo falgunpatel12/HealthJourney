@@ -458,8 +458,66 @@ export interface UpdateNotificationPreferencesInput {
   timezone?: string;
 }
 
+export type NotificationType =
+  | 'ACTIVITY_REMINDER'
+  | 'MISSED_ACTIVITY_NUDGE'
+  | 'ADAPTIVE_SUGGESTION'
+  | 'STREAK_MILESTONE'
+  | 'WEEKLY_SUMMARY'
+  | 'COACH_FOLLOWUP'
+  | 'SYSTEM_ANNOUNCEMENT';
 
+export type NotificationChannel = 'IN_APP' | 'PUSH' | 'BOTH';
 
+export type NotificationStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'SENT'
+  | 'FAILED'
+  | 'CANCELLED';
 
+export interface NotificationDeepLink {
+  tab?: string;
+  view?: string;
+  carePlanId?: string;
+  activityId?: string;
+  conversationId?: string;
+  [key: string]: unknown;
+}
 
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  channel: NotificationChannel;
+  status: NotificationStatus;
+  title: string;
+  body: string;
+  deepLink?: NotificationDeepLink | null;
+  scheduledFor: string;
+  sentAt?: string | null;
+  readAt?: string | null;
+  dismissedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
+export interface NotificationListResponse {
+  data: NotificationItem[];
+  unreadCount: number;
+  meta: PaginationMeta;
+}
+
+export interface NotificationUnreadCountResponse {
+  unreadCount: number;
+}
+
+export interface MarkAllNotificationsReadResponse {
+  updatedCount: number;
+  unreadCount: number;
+}
+
+export interface DismissNotificationResponse {
+  dismissed: boolean;
+  id: string;
+  dismissedAt: string;
+}

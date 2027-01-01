@@ -453,6 +453,7 @@ model Notification {
   scheduledFor      DateTime                      @default(now())
   sentAt            DateTime?
   readAt            DateTime?
+  dismissedAt       DateTime?
   retryCount        Int                           @default(0)
   maxRetries        Int                           @default(3)
   nextRetryAt       DateTime?
@@ -467,6 +468,8 @@ model Notification {
   deliveryAttempts NotificationDeliveryAttempt[]
 
   @@index([userId, readAt, createdAt])
+  @@index([userId, dismissedAt, createdAt])
+  @@index([userId, dismissedAt, readAt])
   @@index([status, scheduledFor, nextRetryAt])
   @@index([status, expoTicketId, receiptCheckedAt])
 }

@@ -12,16 +12,26 @@ import { AssessmentScreen } from './src/screens/AssessmentScreen';
 import { CareCoachScreen } from './src/screens/CareCoachScreen';
 import { DailyCarePlanScreen } from './src/screens/DailyCarePlanScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
+import { NotificationCentreScreen } from './src/screens/NotificationCentreScreen';
 import { TodayTasksScreen } from './src/screens/TodayTasksScreen';
 import { TaskCompletionScreen } from './src/screens/TaskCompletionScreen';
 import { WeeklyProgressScreen } from './src/screens/WeeklyProgressScreen';
-import { ApiError, getTodayRoutines } from './src/services/api';
+import {
+  ApiError,
+  getTodayRoutines,
+  getUnreadNotificationCount,
+} from './src/services/api';
+import {
+  type CarePlanViewTarget,
+  formatUnreadBadgeText,
+  resolveNotificationDeepLinkTab,
+} from './src/services/notifications-helpers';
 import {
   clearStoredToken,
   getStoredToken,
   setStoredToken,
 } from './src/services/token-storage';
-import type { RoutineTaskItem } from './src/types/api';
+import type { NotificationDeepLink, RoutineTaskItem } from './src/types/api';
 
 type ActiveTab = 'today' | 'careplan' | 'assessment' | 'coach' | 'progress';
 
@@ -29,6 +39,10 @@ export default function App() {
   const [token, setToken] = useState<string | null>(null);
   const [hydratingToken, setHydratingToken] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
+  const [carePlanInitialView, setCarePlanInitialView] =
+    useState<CarePlanViewTarget>('today');
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [selectedTask, setSelectedTask] = useState<RoutineTaskItem | null>(
     null,
   );
@@ -61,9 +75,25 @@ export default function App() {
     void clearStoredToken();
     setToken(null);
     setSelectedTask(null);
+    setShowNotifications(false);
+    setUnreadNotificationsCount(0);
     setTasks([]);
     setActiveTab('today');
   }, []);
+
+  const loadUnreadCount = useCallback(
+    async (authToken: string) => {
+      try {
+        const res = await getUnreadNotificationCount(authToken);
+        setUnreadNotificationsCount(res.unreadCount);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleLogout();
+        }
+      }
+    },
+    [handleLogout],
+  );
 
   const loadTasks = useCallback(
     async (authToken: string, isRefresh = false) => {
@@ -98,8 +128,23 @@ export default function App() {
   useEffect(() => {
     if (token) {
       void loadTasks(token);
+      void loadUnreadCount(token);
     }
-  }, [token, loadTasks]);
+  }, [token, loadTasks, loadUnreadCount]);
+
+  const handleNavigateDeepLink = useCallback(
+    (deepLink: NotificationDeepLink) => {
+      const target = resolveNotificationDeepLinkTab(deepLink);
+      setShowNotifications(false);
+      setSelectedTask(null);
+      if (!target) return;
+      if (target.tab === 'careplan' && target.carePlanView) {
+        setCarePlanInitialView(target.carePlanView);
+      }
+      setActiveTab(target.tab);
+    },
+    [],
+  );
 
   if (hydratingToken) {
     return (
@@ -121,27 +166,72 @@ export default function App() {
     );
   }
 
-  const subtitle = selectedTask
-    ? 'Task Details'
-    : activeTab === 'today'
-      ? 'Daily Care Routine'
-      : activeTab === 'careplan'
-        ? 'Care Plan Schedule'
-        : activeTab === 'assessment'
-          ? 'Lifestyle Assessment'
-          : activeTab === 'coach'
-            ? 'Wellness Care Coach'
-            : 'Weekly Adherence';
+  const subtitle = showNotifications
+    ? 'In-App Notification Centre'
+    : selectedTask
+      ? 'Task Details'
+      : activeTab === 'today'
+        ? 'Daily Care Routine'
+        : activeTab === 'careplan'
+          ? 'Care Plan Schedule'
+          : activeTab === 'assessment'
+            ? 'Lifestyle Assessment'
+            : activeTab === 'coach'
+              ? 'Wellness Care Coach'
+              : 'Weekly Adherence';
+
+  const badgeText = formatUnreadBadgeText(unreadNotificationsCount);
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>HealthJourney</Text>
-        <Text style={styles.headerSubtitle}>{subtitle}</Text>
+        <View style={styles.headerLeft}>
+          <Text style={styles.headerTitle}>HealthJourney</Text>
+          <Text style={styles.headerSubtitle}>{subtitle}</Text>
+        </View>
+
+        <Pressable
+          style={[
+            styles.inboxButton,
+            showNotifications && styles.inboxButtonActive,
+          ]}
+          onPress={() => {
+            setShowNotifications((prev) => !prev);
+            if (token) void loadUnreadCount(token);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={
+            badgeText
+              ? `Open notifications, ${badgeText} unread`
+              : 'Open notifications'
+          }
+        >
+          <Text
+            style={[
+              styles.inboxButtonText,
+              showNotifications && styles.inboxButtonTextActive,
+            ]}
+          >
+            Inbox
+          </Text>
+          {badgeText ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{badgeText}</Text>
+            </View>
+          ) : null}
+        </Pressable>
       </View>
 
       <View style={styles.body}>
-        {selectedTask ? (
+        {showNotifications ? (
+          <NotificationCentreScreen
+            token={token}
+            onLogout={handleLogout}
+            onUnreadCountChange={setUnreadNotificationsCount}
+            onNavigateDeepLink={handleNavigateDeepLink}
+            onClose={() => setShowNotifications(false)}
+          />
+        ) : selectedTask ? (
           <TaskCompletionScreen
             task={selectedTask}
             token={token}
@@ -160,7 +250,13 @@ export default function App() {
             onSelectTask={(task) => setSelectedTask(task)}
           />
         ) : activeTab === 'careplan' ? (
-          <DailyCarePlanScreen token={token} onLogout={handleLogout} />
+          <DailyCarePlanScreen
+            token={token}
+            onLogout={handleLogout}
+            initialViewMode={carePlanInitialView}
+            onOpenNotifications={() => setShowNotifications(true)}
+            unreadNotificationsCount={unreadNotificationsCount}
+          />
         ) : activeTab === 'assessment' ? (
           <AssessmentScreen token={token} />
         ) : activeTab === 'coach' ? (
@@ -170,7 +266,7 @@ export default function App() {
         )}
       </View>
 
-      {!selectedTask && (
+      {!selectedTask && !showNotifications && (
         <View style={styles.tabBar}>
           {(
             [
@@ -187,7 +283,10 @@ export default function App() {
                 styles.tabButton,
                 activeTab === tab.id && styles.tabButtonActive,
               ]}
-              onPress={() => setActiveTab(tab.id)}
+              onPress={() => {
+                setActiveTab(tab.id);
+                if (token) void loadUnreadCount(token);
+              }}
             >
               <Text
                 style={[
@@ -219,11 +318,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#f4f7f6',
   },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 18,
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8e5',
     backgroundColor: '#ffffff',
+    gap: 12,
+  },
+  headerLeft: {
+    flex: 1,
   },
   headerTitle: {
     fontSize: 20,
@@ -234,6 +340,43 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#5b706c',
     marginTop: 2,
+  },
+  inboxButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#99f6e4',
+  },
+  inboxButtonActive: {
+    backgroundColor: '#0f766e',
+    borderColor: '#0f766e',
+  },
+  inboxButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f766e',
+  },
+  inboxButtonTextActive: {
+    color: '#ffffff',
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#dc2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#ffffff',
   },
   body: {
     flex: 1,

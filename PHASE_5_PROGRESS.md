@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-31  
 **Branch:** `main`  
-**Status:** M1–M6 Complete (6 / 9 milestones) — M7–M9 Planned
+**Status:** M1–M8 Complete (8 / 9 milestones) — M9 Planned
 
 ---
 
@@ -106,15 +106,25 @@
 
 ---
 
-## M7: In-App Notification Centre
-- **Objective:** Provide a persistent in-app notification inbox with unread badge counts and read/read-all actions.
-- **Backend Requirements:** Implement `NotificationsInboxService` with paginated listing, `unreadCount`, idempotent `markAsRead`, and `markAllAsRead`.
-- **Mobile Requirements:** Add Notification Centre bell icon + unread badge in header, `NotificationsScreen.tsx` with pull-to-refresh, mark-read, mark-all-read, and deep-link navigation on tap.
+## M7: In-App Notification Centre ✅
+- **Objective:** Provide a persistent in-app notification inbox with unread badge counts, read/read-all actions, soft dismissal, and deep-link navigation.
+- **Backend Requirements:**
+  - Extended `NotificationsService` (`apps/api/src/notifications/notifications.service.ts`) and `NotificationsController` (`apps/api/src/notifications/notifications.controller.ts`) with `dismissedAt: null` inbox filtering, `getUnreadCount`, idempotent `markAsRead`, `markAllAsRead`, and idempotent soft `dismissNotification`.
+  - Preserved all M8 admin endpoints, `NotificationsAdminService`, and M2–M6 notification services.
+- **Mobile Requirements:**
+  - Created `NotificationCentreScreen.tsx` (`apps/mobile/src/screens/NotificationCentreScreen.tsx`) with unread/all filtering, visual unread distinction, mark-read, mark-all-read, soft dismiss, pull-to-refresh, pagination, empty/loading/error states, and deep-link navigation.
+  - Created `notifications-helpers.ts` (`apps/mobile/src/services/notifications-helpers.ts`) and extended `apps/mobile/src/services/api.ts` and `apps/mobile/src/types/api.ts`.
+  - Integrated header `Inbox` button with unread badge in `apps/mobile/App.tsx` and `Inbox` entry point in `apps/mobile/src/screens/DailyCarePlanScreen.tsx`.
 - **Admin Requirements:** None.
-- **Database Changes:** None.
-- **API Endpoints:** `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`.
-- **Test Cases:** Pagination, `unreadOnly` filter, cross-user 404 on `markAsRead`, idempotent `read-all`, mobile inbox tests.
-- **Acceptance Criteria:** Users can view, read, and deep-link from notifications even if push permissions are declined.
+- **Database Changes:** Additive Prisma migration `20261231135459_add_notification_dismissed_at` adding `Notification.dismissedAt` (`DateTime?`) and composite indexes `@@index([userId, dismissedAt, createdAt])` and `@@index([userId, dismissedAt, readAt])`.
+- **API Endpoints:** `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`, `DELETE /notifications/:id`.
+- **Verification Results:**
+  - `prisma validate`, `prisma generate`, `prisma migrate deploy`, & `prisma migrate status`: passed (16 migrations in sync).
+  - `pnpm --filter api lint` & `pnpm --filter api build`: passed (0 warnings, 0 errors).
+  - API unit tests (Node `v24.24.0`): **45/45 suites, 374/374 tests passed**.
+  - API E2E tests (Node `v24.24.0` + PostgreSQL 16): **10/10 suites, 26/26 tests passed**.
+  - `pnpm --filter admin lint`, `pnpm --filter admin build`, & `pnpm --filter admin test`: passed (0 errors, 2 lint warnings; **9/9 tests passed**).
+  - `pnpm --filter mobile typecheck` & mobile unit tests (`care-coach.test.mjs`, `notifications-preferences.test.mjs`, `notification-centre.test.mjs`): passed (0 errors; **4/4 suites, 22/22 tests passed**).
 - **Dependencies:** M3, M6.
 
 ---

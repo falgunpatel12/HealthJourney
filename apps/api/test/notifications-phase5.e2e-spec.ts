@@ -585,4 +585,121 @@ describe('Phase 5 Notifications Foundation (e2e)', () => {
     expect(updated?.status).toBe('PENDING');
     expect(updated?.lastError).toBeNull();
   });
+
+  it('supports in-app notification centre: unread count, mark read, read-all, soft dismissal, and ownership isolation (M7)', async () => {
+    await request(app.getHttpServer())
+      .get('/notifications/unread-count')
+      .expect(401);
+    await request(app.getHttpServer())
+      .patch('/notifications/read-all')
+      .expect(401);
+
+    const n1 = await prisma.notification.create({
+      data: {
+        userId: userAId,
+        type: 'ACTIVITY_REMINDER',
+        title: `M7 Unread 1 ${runId}`,
+        body: 'First unread notification',
+        idempotencyKey: `m7-a-1-${runId}`,
+      },
+    });
+    const n2 = await prisma.notification.create({
+      data: {
+        userId: userAId,
+        type: 'STREAK_MILESTONE',
+        title: `M7 Unread 2 ${runId}`,
+        body: 'Second unread notification',
+        idempotencyKey: `m7-a-2-${runId}`,
+      },
+    });
+    const nB = await prisma.notification.create({
+      data: {
+        userId: userBId,
+        type: 'ACTIVITY_REMINDER',
+        title: `M7 User B ${runId}`,
+        body: 'User B notification',
+        idempotencyKey: `m7-b-1-${runId}`,
+      },
+    });
+
+    const unreadBefore = await request(app.getHttpServer())
+      .get('/notifications/unread-count')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((unreadBefore.body as { unreadCount: number }).unreadCount).toBeGreaterThanOrEqual(2);
+
+    // User B cannot mark User A's notification as read or dismiss it
+    await request(app.getHttpServer())
+      .patch(`/notifications/${n1.id}/read`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(404);
+    await request(app.getHttpServer())
+      .delete(`/notifications/${n1.id}`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(404);
+
+    // Mark n1 as read, then repeat safely
+    const read1 = await request(app.getHttpServer())
+      .patch(`/notifications/${n1.id}/read`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((read1.body as { readAt: string | null }).readAt).not.toBeNull();
+
+    const read1Repeat = await request(app.getHttpServer())
+      .patch(`/notifications/${n1.id}/read`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((read1Repeat.body as { readAt: string | null }).readAt).toBe(
+      (read1.body as { readAt: string | null }).readAt,
+    );
+
+    // Mark all as read for User A (does not affect User B)
+    const readAllRes = await request(app.getHttpServer())
+      .patch('/notifications/read-all')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((readAllRes.body as { unreadCount: number }).unreadCount).toBe(0);
+    expect((readAllRes.body as { updatedCount: number }).updatedCount).toBeGreaterThanOrEqual(1);
+
+    const userBUnread = await request(app.getHttpServer())
+      .get('/notifications/unread-count')
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(200);
+    expect((userBUnread.body as { unreadCount: number }).unreadCount).toBeGreaterThanOrEqual(1);
+
+    // Soft-dismiss n2 and verify repeated dismissal is safe
+    const dismissRes = await request(app.getHttpServer())
+      .delete(`/notifications/${n2.id}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((dismissRes.body as { dismissed: boolean; id: string }).dismissed).toBe(true);
+    expect((dismissRes.body as { id: string }).id).toBe(n2.id);
+
+    const dismissRepeat = await request(app.getHttpServer())
+      .delete(`/notifications/${n2.id}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((dismissRepeat.body as { dismissed: boolean }).dismissed).toBe(true);
+
+    // Dismissed row still exists in DB (soft dismissal) but is excluded from inbox
+    const persisted = await prisma.notification.findUnique({ where: { id: n2.id } });
+    expect(persisted?.dismissedAt).not.toBeNull();
+
+    const inboxAfter = await request(app.getHttpServer())
+      .get('/notifications?page=1&limit=50')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const inboxIds = (inboxAfter.body as { data: Array<{ id: string }> }).data.map(
+      (item) => item.id,
+    );
+    expect(inboxIds).not.toContain(n2.id);
+    expect(inboxIds).toContain(n1.id);
+    expect(inboxIds).not.toContain(nB.id);
+
+    // Marking dismissed notification as read returns 404
+    await request(app.getHttpServer())
+      .patch(`/notifications/${n2.id}/read`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(404);
+  });
 });

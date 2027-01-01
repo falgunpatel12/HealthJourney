@@ -179,6 +179,44 @@ export class NotificationsController {
     return this.notificationsAdminService.retryFailed(body);
   }
 
+  @Get('unread-count')
+  @ApiOperation({
+    summary: 'Get unread non-dismissed notification count for the signed-in user',
+  })
+  getUnreadCount(@Request() req: { user: { userId: string } }) {
+    return this.notificationsService.getUnreadCount(req.user.userId);
+  }
+
+  @Patch('read-all')
+  @ApiOperation({
+    summary: 'Mark all unread non-dismissed notifications as read for the signed-in user',
+  })
+  markAllAsRead(@Request() req: { user: { userId: string } }) {
+    return this.notificationsService.markAllAsRead(req.user.userId);
+  }
+
+  @Patch(':id/read')
+  @ApiOperation({
+    summary: 'Mark an owned notification as read (idempotent)',
+  })
+  markAsRead(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.notificationsService.markAsRead(id, req.user.userId);
+  }
+
+  @Delete(':id')
+  @ApiOperation({
+    summary: 'Soft-dismiss an owned notification (idempotent)',
+  })
+  dismissNotification(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: { user: { userId: string } },
+  ) {
+    return this.notificationsService.dismissNotification(id, req.user.userId);
+  }
+
   @Get()
   @ApiOperation({
     summary: 'List paginated notification history for the signed-in user',

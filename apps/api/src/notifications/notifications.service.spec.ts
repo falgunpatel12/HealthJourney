@@ -20,7 +20,10 @@ describe('Notifications Foundation Services', () => {
     },
     notification: {
       findMany: jest.fn(),
+      findFirst: jest.fn(),
       count: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
     },
   };
 
@@ -184,10 +187,97 @@ describe('Notifications Foundation Services', () => {
         totalPages: 3,
       });
       const callArgs = prismaMock.notification.findMany.mock.calls[0][0];
+      expect(callArgs.where.dismissedAt).toBeNull();
       expect(callArgs.select.lastError).toBeUndefined();
       expect(callArgs.select.expoTicketId).toBeUndefined();
       expect(callArgs.skip).toBe(5);
       expect(callArgs.take).toBe(5);
+    });
+
+    it('returns unreadCount excluding dismissed notifications', async () => {
+      prismaMock.notification.count.mockResolvedValueOnce(3);
+
+      const res = await notificationsService.getUnreadCount('user-1');
+
+      expect(res).toEqual({ unreadCount: 3 });
+      expect(prismaMock.notification.count).toHaveBeenCalledWith({
+        where: { userId: 'user-1', readAt: null, dismissedAt: null },
+      });
+    });
+
+    it('marks an owned unread notification as read and handles already-read safely', async () => {
+      const unread = { id: 'notif-1', readAt: null, title: 'Hydration' };
+      const read = { id: 'notif-1', readAt: new Date('2026-12-31T08:00:00Z'), title: 'Hydration' };
+      prismaMock.notification.findFirst.mockResolvedValueOnce(unread);
+      prismaMock.notification.update.mockResolvedValueOnce(read);
+
+      const first = await notificationsService.markAsRead('notif-1', 'user-1');
+      expect(first.readAt).toEqual(read.readAt);
+      expect(prismaMock.notification.update).toHaveBeenCalledTimes(1);
+
+      prismaMock.notification.findFirst.mockResolvedValueOnce(read);
+      const second = await notificationsService.markAsRead('notif-1', 'user-1');
+      expect(second.readAt).toEqual(read.readAt);
+      expect(prismaMock.notification.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws NotFoundException when marking missing or foreign notification as read', async () => {
+      prismaMock.notification.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        notificationsService.markAsRead('notif-missing', 'user-1'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('marks all unread non-dismissed notifications as read for user', async () => {
+      prismaMock.notification.updateMany.mockResolvedValueOnce({ count: 4 });
+
+      const res = await notificationsService.markAllAsRead('user-1');
+
+      expect(res).toEqual({ updatedCount: 4, unreadCount: 0 });
+      expect(prismaMock.notification.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1', readAt: null, dismissedAt: null },
+        data: { readAt: expect.any(Date) },
+      });
+    });
+
+    it('soft-dismisses an owned notification and handles repeated dismissal safely', async () => {
+      prismaMock.notification.findFirst.mockResolvedValueOnce({
+        id: 'notif-1',
+        dismissedAt: null,
+      });
+      const dismissedDate = new Date('2026-12-31T09:00:00Z');
+      prismaMock.notification.update.mockResolvedValueOnce({
+        id: 'notif-1',
+        dismissedAt: dismissedDate,
+      });
+
+      const first = await notificationsService.dismissNotification('notif-1', 'user-1');
+      expect(first).toEqual({
+        dismissed: true,
+        id: 'notif-1',
+        dismissedAt: dismissedDate,
+      });
+
+      prismaMock.notification.findFirst.mockResolvedValueOnce({
+        id: 'notif-1',
+        dismissedAt: dismissedDate,
+      });
+      const second = await notificationsService.dismissNotification('notif-1', 'user-1');
+      expect(second).toEqual({
+        dismissed: true,
+        id: 'notif-1',
+        dismissedAt: dismissedDate,
+      });
+      expect(prismaMock.notification.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws NotFoundException when dismissing missing or foreign notification', async () => {
+      prismaMock.notification.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        notificationsService.dismissNotification('notif-foreign', 'user-1'),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 });

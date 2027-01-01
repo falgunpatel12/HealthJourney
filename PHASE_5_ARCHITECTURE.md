@@ -98,8 +98,8 @@ Because the deployment topology (`render.yaml` + `docker-compose.yml`) uses a si
 3. **`NotificationPreference`:**
    - `id` (UUID), `userId` (`String @unique`, FK `User` cascade), `pushEnabled` (`Boolean @default(true)`), `inAppEnabled` (`Boolean @default(true)`), `activityReminders` (`Boolean @default(true)`), `adaptiveSuggestions` (`Boolean @default(true)`), `streakMilestones` (`Boolean @default(true)`), `weeklySummaries` (`Boolean @default(true)`), `coachFollowups` (`Boolean @default(true)`), `quietHoursStart` (`String?`, e.g. `"22:00"`), `quietHoursEnd` (`String?`, e.g. `"07:00"`), `timezone` (`String @default("Asia/Kolkata")`), `createdAt`, `updatedAt`.
 4. **`Notification`:**
-   - `id` (UUID), `userId` (FK `User` cascade), `type` (`NotificationType`), `channel` (`NotificationChannel`), `status` (`NotificationStatus @default(PENDING)`), `title` (`String`), `body` (`String`), `deepLink` (`Json?`), `idempotencyKey` (`String @unique`), `scheduledFor` (`DateTime`), `sentAt` (`DateTime?`), `readAt` (`DateTime?`), `retryCount` (`Int @default(0)`), `maxRetries` (`Int @default(3)`), `nextRetryAt` (`DateTime?`), `lastError` (`String?`), `expoTicketId` (`String?`), `createdAt`, `updatedAt`.
-   - Indexes: `@@index([userId, readAt, createdAt])`, `@@index([status, scheduledFor, nextRetryAt])`.
+   - `id` (UUID), `userId` (FK `User` cascade), `type` (`NotificationType`), `channel` (`NotificationChannel`), `status` (`NotificationStatus @default(PENDING)`), `title` (`String`), `body` (`String`), `deepLink` (`Json?`), `idempotencyKey` (`String @unique`), `scheduledFor` (`DateTime`), `sentAt` (`DateTime?`), `readAt` (`DateTime?`), `dismissedAt` (`DateTime?`), `retryCount` (`Int @default(0)`), `maxRetries` (`Int @default(3)`), `nextRetryAt` (`DateTime?`), `lastError` (`String?`), `expoTicketId` (`String?`), `createdAt`, `updatedAt`.
+   - Indexes: `@@index([userId, readAt, createdAt])`, `@@index([userId, dismissedAt, createdAt])`, `@@index([userId, dismissedAt, readAt])`, `@@index([status, scheduledFor, nextRetryAt])`.
 
 ---
 
@@ -110,9 +110,11 @@ Because the deployment topology (`render.yaml` + `docker-compose.yml`) uses a si
 - `DELETE /notifications/devices/:id` — Deactivate/remove an owned device token (used on logout or opt-out).
 - `GET /notifications/preferences` — Retrieve (or auto-initialize default) notification preferences.
 - `PATCH /notifications/preferences` — Update opt-in toggles, quiet hours, and timezone.
-- `GET /notifications` — Paginated in-app notification centre (`page`, `limit`, `unreadOnly`), plus `unreadCount`.
-- `PATCH /notifications/:id/read` — Mark an owned notification as read (idempotent).
-- `PATCH /notifications/read-all` — Mark all owned unread notifications as read.
+- `GET /notifications` — Paginated in-app notification centre (`page`, `limit`, `unreadOnly`), excluding dismissed notifications, plus `unreadCount`.
+- `GET /notifications/unread-count` — Unread non-dismissed notification count for the authenticated user.
+- `PATCH /notifications/:id/read` — Mark an owned non-dismissed notification as read (idempotent).
+- `PATCH /notifications/read-all` — Mark all owned unread non-dismissed notifications as read.
+- `DELETE /notifications/:id` — Soft-dismiss an owned notification (`dismissedAt`, idempotent).
 
 ### Admin Endpoints (`JwtAuthGuard` + `RolesGuard` + `@Roles('ADMIN')`)
 - `GET /notifications/admin/metrics` — Aggregate delivery stats (pending, sent, failed, active devices, read rate) without exposing private notification bodies.
